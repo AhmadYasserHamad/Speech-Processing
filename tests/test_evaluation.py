@@ -5,6 +5,7 @@ import pytest
 from arabic_asr.evaluation import error_analysis as ea
 from arabic_asr.evaluation.metrics import corpus_scores, score_all_levels, word_alignment, word_edit_counts
 from arabic_asr.evaluation.report import build_report
+from arabic_asr.evaluation.runner import finished_evaluation
 from arabic_asr.evaluation.statistics import bootstrap_ci, holm_bonferroni, paired_bootstrap
 from arabic_asr.utils import write_json
 
@@ -80,3 +81,27 @@ def test_hallucination_flags():
     flags = ea.hallucination_flags(df)
     assert flags.loc[0, "flag_wer_over_100"] == pytest.approx(50.0)
     assert flags.loc[0, "flag_repetition"] == pytest.approx(50.0)
+
+
+def test_finished_evaluation_is_recognised(tmp_path):
+    greedy = dict(split="test", max_samples=None, num_beams=1, n_best=1, max_new_tokens=225, lm=None,
+                  lm_weight=0.0, word_bonus=0.0, seed=0)
+    # Written before "checkpoint" and "seed" were recorded, like the first Kaggle run's E0 results.
+    hub = tmp_path / "e0"
+    write_json({"model": "openai/whisper-small", "settings": {k: v for k, v in greedy.items() if k != "seed"},
+                "results": {"msa": {}}}, hub / "summary.json")
+    assert finished_evaluation(hub, "openai/whisper-small", ["msa"], **greedy) is not None
+    assert finished_evaluation(hub, "openai/whisper-small", ["msa"], **{**greedy, "num_beams": 5}) is None
+    assert finished_evaluation(hub, "openai/whisper-small", ["msa", "egyptian"], **greedy) is None
+    assert finished_evaluation(hub, "otozz/whisper-small-ar_tsize_1.0", ["msa"], **greedy) is None
+    assert finished_evaluation(tmp_path / "missing", "openai/whisper-small", ["msa"], **greedy) is None
+
+    # A local checkpoint is only the same model while best/ holds the same step.
+    best = tmp_path / "runs" / "e1_msa" / "best"
+    write_json({"experiment": "e1_msa", "step": 2750}, best / "training_info.json")
+    local = tmp_path / "e1"
+    write_json({"model": str(best), "checkpoint": {"experiment": "e1_msa", "step": 2750}, "settings": greedy,
+                "results": {"msa": {}}}, local / "summary.json")
+    assert finished_evaluation(local, str(best), ["msa"], **greedy) is not None
+    write_json({"experiment": "e1_msa", "step": 4000}, best / "training_info.json")
+    assert finished_evaluation(local, str(best), ["msa"], **greedy) is None

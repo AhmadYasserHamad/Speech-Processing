@@ -2,7 +2,10 @@
 
 For each corpus and split:
 
-1. read the parquet shards (only the needed columns for MSA, via HTTP range requests);
+1. download each parquet shard, read the needed columns, delete the shard. Whole-file
+   downloads run at full bandwidth (~100+ MB/s on Colab/Kaggle); streaming only the MSA
+   audio column through ``HfFileSystem`` range requests ran at ~1.4 MB/s (89 min for MSA
+   on Kaggle) even though it transfers half the bytes;
 2. MSA: decode the 16 kHz WAV bytes -> int16 PCM (features are recomputed on the fly later,
    so augmentation can act on the waveform). MASC: take the authors' log-Mel features,
    strip their padding losslessly, store as float16; decode the token ids back to text;
@@ -86,20 +89,14 @@ def _features_to_numpy(column: pa.Array) -> np.ndarray:
 
 
 class _ShardReader:
-    """Opens a parquet shard either by streaming (column subset) or by full download."""
+    """Downloads one parquet shard, opens it, and deletes it on exit (disk stays small)."""
 
-    def __init__(self, repo: str, filename: str, download_dir: Path, stream: bool):
-        self.repo, self.filename, self.stream = repo, filename, stream
+    def __init__(self, repo: str, filename: str, download_dir: Path):
+        self.repo, self.filename = repo, filename
         self.download_dir = download_dir
         self._local: Optional[Path] = None
-        self._fh = None
 
     def __enter__(self) -> pq.ParquetFile:
-        if self.stream:
-            from huggingface_hub import HfFileSystem
-
-            self._fh = HfFileSystem().open(f"datasets/{self.repo}/{self.filename}", "rb")
-            return pq.ParquetFile(self._fh)
         from huggingface_hub import hf_hub_download
 
         self.download_dir.mkdir(parents=True, exist_ok=True)
@@ -109,8 +106,6 @@ class _ShardReader:
         return pq.ParquetFile(self._local)
 
     def __exit__(self, *exc) -> None:
-        if self._fh is not None:
-            self._fh.close()
         if self._local is not None and self._local.exists():
             self._local.unlink()  # free disk as we go
 
@@ -231,7 +226,6 @@ def prepare_split(cfg: PrepareConfig, source: str, split: str, tokenizer, max_ro
 
     start = time.time()
     writer = CacheWriter(out_dir, spec.kind)
-    stream = spec.kind == "audio"  # MSA: only fetch the audio/text columns, not the 45 GB of features
     columns = AUDIO_COLUMNS if spec.kind == "audio" else FEATURE_COLUMNS
     download_dir = Path(cfg.cache_dir) / "_downloads"
     remaining = max_rows
@@ -243,7 +237,7 @@ def prepare_split(cfg: PrepareConfig, source: str, split: str, tokenizer, max_ro
             mark = writer.mark()
             for attempt in range(1, cfg.download_retries + 1):
                 try:
-                    with _ShardReader(repo, filename, download_dir, stream) as pf:
+                    with _ShardReader(repo, filename, download_dir) as pf:
                         row0 = 0
                         for batch in _iter_shard_rows(pf, columns, cfg.read_batch_rows, remaining):
                             if spec.kind == "audio":

@@ -57,6 +57,11 @@ def build_model(cfg: ModelConfig, source: Optional[str] = None,
     model = WhisperForConditionalGeneration.from_pretrained(path)
     configure_generation(model, cfg.language, cfg.task, cfg.tokenizer_name)
     model.config.apply_spec_augment = False  # we apply our own SpecAugment in the data pipeline
+    # The encoder's positions are a fixed sinusoid table. Whisper's __init__ freezes it, but
+    # some transformers versions (4.45 does) unfreeze it while loading a checkpoint and 4.57
+    # does not, so the trainable set, and with it the saved optimizer state, would depend on
+    # the library version: resuming E1's Kaggle checkpoint elsewhere failed on that.
+    model.model.encoder.embed_positions.requires_grad_(False)
     if for_training:
         model.config.use_cache = False
         if cfg.gradient_checkpointing:

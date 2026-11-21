@@ -31,13 +31,24 @@ def get_device(preferred: Optional[str] = None) -> torch.device:
     return torch.device("cpu")
 
 
+def native_bf16() -> bool:
+    """True only on GPUs with bf16 hardware (compute capability >= 8.0: A100, L4, RTX 30xx+).
+
+    Recent PyTorch reports bf16 as "supported" on a T4 or P100 because it can be emulated,
+    but emulated bf16 is much slower than fp16 there: the first Kaggle T4 run picked bf16
+    through ``is_bf16_supported()`` and trained at 1.3 samples/s.
+    """
+    major, _ = torch.cuda.get_device_capability()
+    return major >= 8 and torch.cuda.is_bf16_supported()
+
+
 def resolve_precision(precision: str, device: torch.device) -> str:
     """Pick fp16/bf16/fp32. Mixed precision is only used on CUDA."""
     precision = (precision or "auto").lower()
     if device.type != "cuda":
         return "fp32"
     if precision == "auto":
-        return "bf16" if torch.cuda.is_bf16_supported() else "fp16"
+        return "bf16" if native_bf16() else "fp16"
     if precision not in {"fp16", "bf16", "fp32"}:
         raise ValueError(f"Unknown precision {precision!r}")
     return precision

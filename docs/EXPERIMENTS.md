@@ -12,8 +12,25 @@ file explains what each step is for and what to record.
 | `ASR_RUNS` | `/content/drive/MyDrive/arabic-asr/runs` | `/kaggle/working/runs` | checkpoints and logs; on Drive so they survive disconnects |
 
 Re-running a training command after a disconnect resumes from `<run>/last/` (model,
-optimizer, scheduler, scaler and random states). The prepared cache is rebuilt in each new
-Colab session (a few minutes for MSA, roughly 15-25 min for all dialects; it depends on download speed).
+optimizer, scheduler, scaler and random states). The prepared cache lives on the session's
+local disk, so it is rebuilt in each new Colab or Kaggle session: re-run the prepare cells,
+which skip splits that are already there. The downloads are 12.5 GB for MSA and 14.4 GB for
+the five dialects, taken whole shard by shard. On the first Kaggle run, an earlier version
+streamed only the MSA audio column through HTTP range requests; that ran at ~1.4 MB/s and
+took 89 min, which is why whole shards are downloaded now.
+
+Kaggle stops a *Save & Run All* version after 12 hours. To continue, attach that version's
+output as input (editor sidebar: Add Input > Your Work > the notebook) and *Save & Run All*
+again; `RESTORE_FROM = "auto"` in the settings cell finds it. The restore cell copies its
+`runs/` and `results/` into `/kaggle/working`, never replacing folders already there. Then:
+
+* `evaluate.py` skips an evaluation whose `summary.json` in `--out` has the same model,
+  weights (the training step of a `best/` checkpoint), decoding settings and test sets, and
+  prints its numbers again; `--overwrite` redoes it. An evaluation cut off midway starts over.
+* `train.py` skips a finished run (`train_summary.json` written); delete the run directory
+  to train it again.
+* An interrupted run resumes from `last/`, saved at every evaluation (every 250 steps for
+  E1), so up to 250 steps are repeated.
 
 ## Order of work
 

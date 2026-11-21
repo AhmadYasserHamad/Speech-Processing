@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """Download and preprocess the datasets into the local cache (1C1).
 
-    # MSA (Common Voice 16.1): ~5 GB of audio columns streamed, ~6 GB cache
+    # MSA (Common Voice 16.1): 12.5 GB downloaded shard by shard, ~6.6 GB cache
     python scripts/prepare_data.py --config configs/data.yaml --sources msa
-    # the five MASC dialects: ~20 GB downloaded shard by shard, a few GB cache
+    # the five MASC dialects: 14.4 GB downloaded shard by shard, a few GB cache
     python scripts/prepare_data.py --config configs/data.yaml --sources egyptian gulf iraqi levantine maghrebi
     # tiny subset for a laptop smoke test
     python scripts/prepare_data.py --config configs/data.yaml --sources msa egyptian --max-rows 48

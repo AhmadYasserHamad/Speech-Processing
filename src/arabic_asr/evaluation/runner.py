@@ -8,6 +8,10 @@ Writes to ``out_dir``:
   levels with bootstrap 95% CIs, error-type shares, timing, and the paper's reference
   numbers for the same checkpoint when available;
 * ``nbest.jsonl`` (optional) - full n-best lists with acoustic and LM scores.
+
+``finished_evaluation`` recognises an earlier run of the same evaluation (same model and
+weights, settings and test sets), so ``scripts/evaluate.py`` can skip it when a notebook is
+re-run, e.g. on Kaggle after restoring an earlier version's results.
 """
 
 from __future__ import annotations
@@ -26,9 +30,44 @@ from arabic_asr.evaluation.error_analysis import add_level_columns, summary_by_t
 from arabic_asr.evaluation.paper_reference import CHECKPOINT_REFERENCE
 from arabic_asr.inference.lm import load_lm
 from arabic_asr.inference.transcriber import Transcriber
-from arabic_asr.utils import get_logger, write_json
+from arabic_asr.utils import get_logger, read_json, write_json
 
 META_COLUMNS = ("duration", "gender", "age", "accent", "has_latin", "has_music", "has_diacritics")
+
+# Settings that change the numbers, with the defaults assumed for summaries written before a
+# setting was recorded (``seed`` was added later). Batch size and precision are left out.
+RESULT_SETTINGS = {"split": "test", "max_samples": None, "num_beams": 1, "n_best": 1, "max_new_tokens": 225,
+                   "lm": None, "lm_weight": 0.0, "word_bonus": 0.0, "seed": 0}
+
+
+def checkpoint_fingerprint(model: str) -> Optional[Dict]:
+    """Which weights a local training checkpoint holds (experiment and step), or None.
+
+    ``runs/<experiment>/best`` changes while training continues, so an evaluation of it is
+    only reusable for the same step. Hugging Face ids give None.
+    """
+    info = Path(model) / "training_info.json"
+    if not info.is_file():
+        return None
+    data = read_json(info)
+    return {"experiment": data.get("experiment"), "step": data.get("step")}
+
+
+def finished_evaluation(out_dir: str, model: str, test_sets: Sequence[str], **settings) -> Optional[Dict]:
+    """The summary in ``out_dir`` if it evaluated the same model, weights and ``settings``
+    (keys of ``RESULT_SETTINGS``) on at least ``test_sets``; otherwise None."""
+    path = Path(out_dir) / "summary.json"
+    if not path.is_file():
+        return None
+    summary = read_json(path)
+    if summary.get("model") != model or summary.get("checkpoint") != checkpoint_fingerprint(model):
+        return None
+    saved = summary.get("settings", {})
+    if any(saved.get(key, RESULT_SETTINGS[key]) != value for key, value in settings.items()):
+        return None
+    if not set(test_sets) <= set(summary.get("results", {})):
+        return None
+    return summary
 
 
 def evaluate_checkpoint(
@@ -125,9 +164,11 @@ def evaluate_checkpoint(
     summary = {
         "model": model,
         "name": name or model,
+        "checkpoint": checkpoint_fingerprint(model),
         "settings": {"split": split, "max_samples": max_samples, "batch_size": batch_size, "num_beams": num_beams,
                      "n_best": n_best, "max_new_tokens": max_new_tokens, "lm": lm_path, "lm_weight": lm_weight,
-                     "word_bonus": word_bonus, "precision": transcriber.precision, "device": str(transcriber.device)},
+                     "word_bonus": word_bonus, "seed": seed, "precision": transcriber.precision,
+                     "device": str(transcriber.device)},
         "timing": timing,
         "results": results,
         "paper_reference_raw": {k: {"wer": v[0], "cer": v[1]}

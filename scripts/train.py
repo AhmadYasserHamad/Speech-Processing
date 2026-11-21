@@ -4,7 +4,9 @@
     python scripts/train.py --config configs/e1_msa.yaml
     python scripts/train.py --config configs/e2_pooled.yaml --set training.max_steps=6000
 
-Re-running the same command after a disconnect resumes from ``<output_dir>/last``.
+Re-running the same command after a disconnect resumes from ``<output_dir>/last``; once a
+run has finished (train_summary.json written) it is skipped, so a re-run notebook does not
+retrain it. Delete the output directory to train it again.
 Outputs in ``output_dir``: best/ (model to use), last/ (resume state), train.log,
 metrics.jsonl, tensorboard/, config.yaml, data_summary.json, splits.json, train_summary.json.
 """
@@ -23,7 +25,7 @@ from arabic_asr.data.features import LogMelExtractor  # noqa: E402
 from arabic_asr.data.prepare import load_tokenizer  # noqa: E402
 from arabic_asr.model.hub import load_feature_extractor, push_to_hub  # noqa: E402
 from arabic_asr.model.whisper_model import architecture_summary, build_model  # noqa: E402
-from arabic_asr.training.checkpointing import find_resumable  # noqa: E402
+from arabic_asr.training.checkpointing import find_resumable, training_finished  # noqa: E402
 from arabic_asr.training.trainer import Trainer  # noqa: E402
 from arabic_asr.utils import get_device, set_seed, setup_logging, write_json  # noqa: E402
 
@@ -38,6 +40,10 @@ def main() -> int:
 
     cfg = load_experiment_config(args.config, args.set)
     out_dir = Path(cfg.output_dir)
+    if training_finished(out_dir):
+        print(f"{out_dir} holds a finished run (train_summary.json); skipping. "
+              "Delete that directory to train it again.")
+        return 0
     out_dir.mkdir(parents=True, exist_ok=True)
     logger = setup_logging(out_dir / "train.log")
     save_config(cfg, out_dir / "config.yaml")

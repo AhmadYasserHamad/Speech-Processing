@@ -26,6 +26,7 @@ import torch
 from arabic_asr.utils import read_json, write_json
 
 STATE_FILE = "trainer_state.json"
+SUMMARY_FILE = "train_summary.json"  # written once training has finished
 
 
 def _swap_in(tmp: Path, final: Path) -> None:
@@ -99,11 +100,22 @@ def find_resumable(run_dir: os.PathLike) -> Optional[Path]:
     return None
 
 
+def training_finished(run_dir: os.PathLike) -> bool:
+    """True when the run completed and left nothing to resume.
+
+    A finished run drops its optimizer state, so training again in the same directory would
+    start from scratch and overwrite ``best/``; ``scripts/train.py`` skips such runs instead.
+    """
+    return (Path(run_dir) / SUMMARY_FILE).exists() and find_resumable(run_dir) is None
+
+
 def load_resumable(last_dir: os.PathLike, optimizer, scheduler, scaler) -> Dict:
     last_dir = Path(last_dir)
     optimizer.load_state_dict(torch.load(last_dir / "optimizer.pt", map_location="cpu"))
     scheduler.load_state_dict(torch.load(last_dir / "scheduler.pt", map_location="cpu"))
-    scaler.load_state_dict(torch.load(last_dir / "scaler.pt", map_location="cpu"))
+    scaler_state = torch.load(last_dir / "scaler.pt", map_location="cpu")
+    if scaler_state:  # empty if saved under bf16/fp32; an fp16 resume then starts a fresh scaler
+        scaler.load_state_dict(scaler_state)
     try:
         restore_rng_state(torch.load(last_dir / "rng.pt", map_location="cpu", weights_only=False))
     except TypeError:  # torch < 2.0 has no weights_only argument

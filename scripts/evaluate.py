@@ -12,18 +12,24 @@
     python scripts/evaluate.py --model runs/e1_msa/best --test-sets msa --max-samples 200 --out results/tmp
 
 Large-v3 (128 mel bins) can only be evaluated on MSA: the MASC sets ship 80-bin features.
+
+If ``--out`` already holds the same evaluation (same model and weights, decoding settings and
+test sets), it is skipped and its numbers are printed again; pass --overwrite to redo it.
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+from pathlib import Path
 
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
+import pandas as pd  # noqa: E402
+
 from arabic_asr import ALL_SOURCES  # noqa: E402
 from arabic_asr.config import expand_env  # noqa: E402
-from arabic_asr.evaluation.runner import evaluate_checkpoint  # noqa: E402
+from arabic_asr.evaluation.runner import evaluate_checkpoint, finished_evaluation, print_summary  # noqa: E402
 from arabic_asr.utils import setup_logging  # noqa: E402
 
 
@@ -48,8 +54,21 @@ def main() -> int:
     parser.add_argument("--precision", default="auto")
     parser.add_argument("--num-workers", type=int, default=2)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--overwrite", action="store_true", help="redo an evaluation that is already in --out")
     args = parser.parse_args()
-    setup_logging()
+    logger = setup_logging()
+
+    if not args.overwrite:
+        done = finished_evaluation(
+            args.out, args.model, args.test_sets, split=args.split, max_samples=args.max_samples,
+            num_beams=args.num_beams, n_best=args.n_best, max_new_tokens=args.max_new_tokens, lm=args.lm,
+            lm_weight=args.lm_weight, word_bonus=args.word_bonus, seed=args.seed,
+        )
+        if done is not None:
+            logger.info("%s already holds this evaluation of %s; skipping (--overwrite redoes it)", args.out,
+                        args.model)
+            print_summary(pd.read_csv(Path(args.out) / "summary.csv"), done.get("paper_reference_raw", {}))
+            return 0
 
     evaluate_checkpoint(
         model=args.model, test_sets=args.test_sets, cache_dir=args.cache_dir, out_dir=args.out, name=args.name,

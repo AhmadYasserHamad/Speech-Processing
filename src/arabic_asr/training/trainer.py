@@ -331,7 +331,7 @@ class Trainer:
             "data": self.data.summary,
             "history": self.state.history,
         }
-        write_json(summary, self.out_dir / "train_summary.json")
+        write_json(summary, self.out_dir / ckpt.SUMMARY_FILE)
         ckpt.drop_optimizer_state(self.out_dir / "last")
         if self.tb is not None:
             self.tb.close()
