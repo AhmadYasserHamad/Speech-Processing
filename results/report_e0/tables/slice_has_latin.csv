@@ -1,0 +1,2 @@
+test_set,has_latin,n_utterances,wer,wer_ci_low,wer_ci_high
+msa,False,10462,23.149211849564022,22.680891545712758,23.63303722041173

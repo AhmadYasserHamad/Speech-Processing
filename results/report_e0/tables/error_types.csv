@@ -1,0 +1,2 @@
+test_set,wer,sub_pct,del_pct,ins_pct,ref_words,n_utterances,n_empty_refs
+msa,23.234769548483996,20.563221627710504,1.5657561250352015,1.1057917957382897,53265,10478,0

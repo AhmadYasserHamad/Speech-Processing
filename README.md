@@ -16,7 +16,7 @@ numbers can be compared with the paper's and the effect of spelling can be measu
 
 | Brief item | Where | Notes |
 |---|---|---|
-| A. Python 3.9+, PyTorch, transformers [8] | `pyproject.toml`, `requirements.txt` | Package `arabic_asr` under `src/`, 44 unit tests |
+| A. Python 3.9+, PyTorch, transformers [8] | `pyproject.toml`, `requirements.txt` | Package `arabic_asr` under `src/`, 47 unit tests |
 | B. Real dataset, >= 10 h | `configs/data.yaml` | Common Voice 16.1 Arabic (~40 h train + 13 h test) and MASC dialects (~90 h), via the authors' Hugging Face copies [6] |
 | C1. Preprocessing | `src/arabic_asr/data/` | Audio loading and resampling, Whisper log-Mel (own PyTorch implementation, verified against Hugging Face), waveform augmentation plus SpecAugment [9], three-level Arabic text normalisation, training-data filters, leakage removal, speaker-disjoint validation. See [docs/PREPROCESSING.md](docs/PREPROCESSING.md) |
 | C2. Model | `src/arabic_asr/model/whisper_model.py` | Pre-trained `openai/whisper-small` (244M) fine-tuned end to end, as in the paper |
@@ -109,8 +109,27 @@ language="arabic")` silently omits the `<|ar|><|transcribe|>` tokens. We call
 
 ## Results
 
-No GPU runs yet. Fill this section from `results/*/summary.csv` and `reports/*/report.md`
-after running the notebook.
+**E0a: reproduction on MSA** (Common Voice 16.1 test set, all 10,478 utterances, greedy
+decoding; full report with error analysis in
+[results/report_e0/report.md](results/report_e0/report.md)):
+
+| Model | raw WER | light WER | strict WER | Paper (raw) |
+|---|---|---|---|---|
+| `openai/whisper-small` (zero-shot) | 61.92 | 42.91 | 41.52 | 61.83 |
+| `otozz/whisper-small-ar_tsize_1.0` (paper's MSA model) | 45.84 | 23.23 | 22.07 | 45.93 |
+
+* Our evaluation reproduces the paper's raw WER within 0.1 points for both models.
+* 52% of the paper model's raw WER (33% for zero-shot) disappears under strict scoring: it
+  is punctuation, diacritics and spelling variants, not misrecognised words.
+* Fine-tuning removes 16.1 WER points at raw and 19.7 at light (paired bootstrap p < 0.002),
+  so the paper's gain is real recognition rather than learned spelling conventions.
+* Runaway outputs are rare: 0.04% of the paper model's hypotheses (0.22% zero-shot) reach
+  the 225-token limit.
+
+**E1** (our MSA model) is in progress: Kaggle's 12-hour limit stopped the first run after
+step 3,000 of 5,000, with checkpoints at step 2,750 (validation WER, light: 37.6 at step 250,
+28.1 at step 2,750). It resumes from there; test results follow. E0b, E2, E3, the LM and
+speed experiments have not run yet.
 
 ## Repository layout
 
@@ -125,7 +144,7 @@ src/arabic_asr/
   training/   trainer, checkpointing
   inference/  transcriber, lm (Kneser-Ney), rescoring
   evaluation/ metrics, error_analysis, statistics, report, runner, paper_reference
-tests/        44 unit tests (synthetic data and a tiny random Whisper; no GPU or dataset download needed)
+tests/        47 unit tests (synthetic data and a tiny random Whisper; no GPU or dataset download needed)
 ```
 
 ## References

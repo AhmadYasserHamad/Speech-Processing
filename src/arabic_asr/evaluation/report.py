@@ -38,6 +38,12 @@ def load_run(run_dir: Path) -> Dict:
     for col in ("has_latin", "has_music", "finished"):
         if col in predictions:
             predictions[col] = predictions[col].astype(str).str.lower().isin(["true", "1"])
+    max_new_tokens = summary.get("settings", {}).get("max_new_tokens")
+    if max_new_tokens and "hyp_tokens" in predictions and predictions["hyp_tokens"].gt(0).any():
+        # hyp_tokens = text tokens + end-of-text, so a hypothesis was cut only if its text filled the budget.
+        # Runs decoded before this fix saved finished=False for the longest output of every batch (newer
+        # transformers drop its final end-of-text), which put ~6.6% of utterances under "truncated".
+        predictions["finished"] = predictions["hyp_tokens"] <= max_new_tokens
     return {"dir": run_dir, "summary": summary, "name": summary.get("name") or run_dir.name,
             "predictions": ea.add_level_columns(predictions)}
 
@@ -163,7 +169,11 @@ def plot_buckets(buckets: pd.DataFrame, path: Path, title: str) -> None:
     _finish(fig, ax, title, "WER (%)", path)
 
 
+CALIBRATION_MIN_COUNT = 20  # bins with fewer utterances stay in the table but are not plotted
+
+
 def plot_calibration(cal: pd.DataFrame, path: Path, title: str) -> None:
+    cal = cal[cal["n_utterances"] >= CALIBRATION_MIN_COUNT]
     fig, ax = _axes(figsize=(4.6, 4.0))
     ax.plot([0, 1], [0, 1], color=INK_2, linewidth=1, linestyle="--", label="perfect calibration")
     ax.plot(cal["mean_confidence"], cal["mean_accuracy"], color=SERIES[0], linewidth=2, marker="o",
@@ -175,6 +185,16 @@ def plot_calibration(cal: pd.DataFrame, path: Path, title: str) -> None:
 
 
 # --------------------------------------------------------------------------- comparisons
+BOOTSTRAP_P_FLOOR = 0.002  # two-sided p from paired_bootstrap's default 1,000 resamples
+
+
+def format_p(p: float, floor: float = 0.001) -> str:
+    """p-value for a table: '< floor' below what the test can resolve, else 3 significant digits."""
+    if p is None or np.isnan(p):
+        return "-"
+    return f"< {floor:g}" if p < floor else f"{p:.3g}"
+
+
 def paired_comparison(run_a: Dict, run_b: Dict, level: str = "light") -> pd.DataFrame:
     """Per test set: WER(b) - WER(a) on the utterances both runs scored."""
     a, b = run_a["predictions"], run_b["predictions"]
@@ -248,7 +268,9 @@ def build_report(run_dirs: Sequence[Path], out_dir: Path, primary: Optional[str]
     ortho.to_csv(tab_dir / "orthographic_share.csv", index=False)
     md += ["", "## 3. How much of the error is orthography?", "",
            "`light_drop_pts`: WER points removed by Paper 2-style cleanup; `strict_extra_drop_pts`: further points "
-           "removed by letter folding (spelling variants counted as errors under raw scoring).", "",
+           "removed by letter folding (spelling variants counted as errors under raw scoring). "
+           "`orthographic_share_of_raw_errors_pct`: share of the raw WER that disappears under strict scoring; "
+           "`orthographic_share_of_light_errors_pct`: share of the light WER that letter folding removes.", "",
            markdown_table(ortho)]
     plot_normalisation_effect(table, primary_run["name"], fig_dir / "normalisation_effect.png")
     md += ["", "![Normalisation effect](figures/normalisation_effect.png)"]
@@ -282,8 +304,10 @@ def build_report(run_dirs: Sequence[Path], out_dir: Path, primary: Optional[str]
     buckets.to_csv(tab_dir / "wer_by_length.csv", index=False)
     if len(buckets):
         plot_buckets(buckets, fig_dir / "wer_by_length.png", "WER by reference length (words)")
+        cells = buckets.assign(cell=[f"{w:.2f} (n={n})" for w, n in zip(buckets.wer, buckets.n_utterances)])
         md += ["", "## 6. WER by utterance length", "", "![WER by length](figures/wer_by_length.png)", "",
-               markdown_table(buckets.pivot(index="test_set", columns="bucket", values="wer").reset_index())]
+               "WER (%) and number of utterances per reference length (words):", "",
+               markdown_table(cells.pivot(index="test_set", columns="bucket", values="cell").reset_index())]
 
     # 7. Bias slices
     md += ["", f"## 7. Bias and fairness slices (`{primary_run['name']}`, {level})", ""]
@@ -304,6 +328,7 @@ def build_report(run_dirs: Sequence[Path], out_dir: Path, primary: Optional[str]
         cal.to_csv(tab_dir / "calibration.csv", index=False)
         plot_calibration(cal, fig_dir / "calibration.png", f"Confidence calibration ({primary_run['name']})")
         md += ["## 8. Are confidence scores meaningful?", "", "![Calibration](figures/calibration.png)", "",
+               f"Bins with fewer than {CALIBRATION_MIN_COUNT} utterances are left out of the figure.", "",
                markdown_table(cal)]
 
     # 9. Model x test-set matrix
@@ -317,10 +342,15 @@ def build_report(run_dirs: Sequence[Path], out_dir: Path, primary: Optional[str]
     if compare and len(compare) == 2 and all(c in by_name for c in compare):
         comp = paired_comparison(by_name[compare[0]], by_name[compare[1]], level)
         comp.to_csv(tab_dir / f"paired_{compare[0]}_vs_{compare[1]}.csv", index=False)
+        shown = comp.copy()
+        for column in [c for c in shown.columns if c.endswith("_p") or c.endswith("_holm")]:
+            # 1,000 bootstrap resamples resolve two-sided p-values down to 0.002
+            floor = BOOTSTRAP_P_FLOOR if column.startswith("bootstrap") else 0.001
+            shown[column] = [format_p(v, floor) for v in shown[column]]
         md += ["", f"## 10. Paired comparison: `{compare[1]}` vs `{compare[0]}` ({level})", "",
                "`delta` = WER(second) - WER(first) on identical utterances; negative favours the second model. "
                "p-values: paired bootstrap and Wilcoxon signed-rank (Holm-corrected across test sets).", "",
-               markdown_table(comp, floatfmt="{:.4g}")]
+               markdown_table(shown, floatfmt="{:.4g}")]
 
     # 11. Timing
     timing_rows = []

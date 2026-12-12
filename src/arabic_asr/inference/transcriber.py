@@ -174,7 +174,8 @@ class Transcriber:
 
     # ------------------------------------------------------------------ decoding
     def _content(self, sequence: Sequence[int]) -> Tuple[List[int], bool]:
-        """Text tokens after the prompt, cut at the first end-of-text."""
+        """Text tokens after the prompt, cut at the first end-of-text, and whether the
+        hypothesis ended on its own (False only if its text filled ``max_new_tokens``)."""
         content, finished = [], False
         for tok in sequence:
             if tok == self.eot_id:  # end of text (later positions are padding)
@@ -183,7 +184,9 @@ class Transcriber:
             if tok > self.eot_id:  # <|startoftranscript|>, language, task, timestamps, ...
                 continue
             content.append(int(tok))
-        return content, finished
+        # Newer transformers (4.57 on Kaggle) drop the final end-of-text of the longest output in a
+        # batch, so a missing end-of-text alone does not mean the generation was cut.
+        return content, finished or len(content) < self.max_new_tokens
 
     @torch.inference_mode()
     def _score(self, encoder_states: torch.Tensor, contents: List[List[int]], per_input: int,

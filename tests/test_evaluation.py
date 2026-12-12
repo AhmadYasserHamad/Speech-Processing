@@ -4,7 +4,7 @@ import pytest
 
 from arabic_asr.evaluation import error_analysis as ea
 from arabic_asr.evaluation.metrics import corpus_scores, score_all_levels, word_alignment, word_edit_counts
-from arabic_asr.evaluation.report import build_report
+from arabic_asr.evaluation.report import build_report, format_p, load_run
 from arabic_asr.evaluation.runner import finished_evaluation
 from arabic_asr.evaluation.statistics import bootstrap_ci, holm_bonferroni, paired_bootstrap
 from arabic_asr.utils import write_json
@@ -105,3 +105,25 @@ def test_finished_evaluation_is_recognised(tmp_path):
     assert finished_evaluation(local, str(best), ["msa"], **greedy) is not None
     write_json({"experiment": "e1_msa", "step": 4000}, best / "training_info.json")
     assert finished_evaluation(local, str(best), ["msa"], **greedy) is None
+
+
+def test_truncation_comes_from_token_counts(tmp_path):
+    # Saved by a run whose transformers dropped the final end-of-text of each batch's longest output:
+    # finished=False although only the last hypothesis filled the 225-token budget (225 text + end-of-text).
+    run = tmp_path / "run"
+    run.mkdir()
+    pd.DataFrame({"id": ["a", "b", "c"], "test_set": "msa", "ref": "x y", "hyp": "x y",
+                  "finished": False, "hyp_tokens": [5, 225, 226]}).to_csv(run / "predictions.csv.gz", index=False)
+    write_json({"model": "m", "settings": {"max_new_tokens": 225}}, run / "summary.json")
+    assert load_run(run)["predictions"]["finished"].tolist() == [True, True, False]
+    flags = ea.hallucination_flags(load_run(run)["predictions"])
+    assert flags["flag_truncated"].iloc[0] == pytest.approx(100 / 3)
+
+
+def test_report_tables_are_readable():
+    assert format_p(0.0, 0.002) == "< 0.002" and format_p(0.0123) == "0.0123"
+    df = ea.add_level_columns(pd.DataFrame({"test_set": ["msa"] * 2, "ref": ["هو يحبّها.", "إلى البيت"],
+                                            "hyp": ["هو يحبها", "الى البيت"]}))
+    share = ea.orthographic_share(df).iloc[0]
+    # every raw error here is punctuation, diacritics or alef spelling, so strict scoring removes all of it
+    assert share["wer_strict"] == 0 and share["orthographic_share_of_raw_errors_pct"] == pytest.approx(100)

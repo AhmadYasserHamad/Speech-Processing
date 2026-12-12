@@ -53,6 +53,17 @@ def test_split_long_audio_respects_limit():
     assert split_long_audio(audio[: 16000 * 10]) == [(0, 16000 * 10)]
 
 
+def test_hypothesis_is_cut_only_when_its_text_fills_the_budget():
+    from types import SimpleNamespace
+
+    t = SimpleNamespace(eot_id=50257, max_new_tokens=4)
+    prompt = [50258, 50272, 50359, 50363]
+    assert Transcriber._content(t, prompt + [11, 12, 50257, 50257]) == ([11, 12], True)
+    # newer transformers drop the end-of-text of the longest output in a batch: still a complete hypothesis
+    assert Transcriber._content(t, prompt + [11, 12, 13]) == ([11, 12, 13], True)
+    assert Transcriber._content(t, prompt + [11, 12, 13, 14]) == ([11, 12, 13, 14], False)
+
+
 def test_transcriber_end_to_end_with_tiny_model(tiny_model_dir):
     tr = Transcriber(str(tiny_model_dir), device="cpu", num_beams=2, n_best=2, max_new_tokens=5,
                      tokenizer_name="openai/whisper-small")

@@ -38,8 +38,8 @@ again; `RESTORE_FROM = "auto"` in the settings cell finds it. The restore cell c
 |---|---|---|---|
 | 1. Tests | `pytest` | all green | 1 min |
 | 2. Prepare MSA | `prepare_data.py --sources msa` | `cache/msa/{train,test}` | 10-20 min |
-| 3. E0a baselines on MSA | `evaluate.py --model openai/whisper-small --test-sets msa` and `otozz/whisper-small-ar_tsize_1.0` | `results/e0_*` | 30-45 min each |
-| 4. E1 train | `train.py --config configs/e1_msa.yaml` | `runs/e1_msa/best` | 2-4 h |
+| 3. E0a baselines on MSA | `evaluate.py --model openai/whisper-small --test-sets msa` and `otozz/whisper-small-ar_tsize_1.0` | `results/e0_*` | 1.6-1.7 h each (measured, emulated bf16) |
+| 4. E1 train | `train.py --config configs/e1_msa.yaml` | `runs/e1_msa/best` | ~36 min per 250 steps incl. evaluation (measured, emulated bf16); fp16 faster |
 | 5. E1 evaluate | `evaluate.py --model $ASR_RUNS/e1_msa/best` | `results/e1_msa` | 1 h (all test sets) |
 | 6. Prepare dialects | `prepare_data.py --sources egyptian gulf iraqi levantine maghrebi` | `cache/<dialect>/...` | 15-25 min |
 | 7. E0b paper's pooled model | `evaluate.py --model otozz/whisper-small-finetune_all_seed42` | `results/e0_paper_pooled` | 1 h |

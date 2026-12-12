@@ -1,0 +1,72 @@
+{
+  "model": "openai/whisper-small",
+  "name": "zeroshot_small",
+  "settings": {
+    "split": "test",
+    "max_samples": null,
+    "batch_size": 16,
+    "num_beams": 1,
+    "n_best": 1,
+    "max_new_tokens": 225,
+    "lm": null,
+    "lm_weight": 0.0,
+    "word_bonus": 0.0,
+    "precision": "bf16",
+    "device": "cuda"
+  },
+  "timing": {
+    "msa": {
+      "utterances": 10478,
+      "audio_hours": 12.654,
+      "seconds": 5646.0,
+      "seconds_per_utterance": 0.538847301952437,
+      "real_time_factor": 0.12394060966181503
+    }
+  },
+  "results": {
+    "msa": {
+      "raw": {
+        "wer": 61.92287898838406,
+        "wer_ci_low": 60.76138853647245,
+        "wer_ci_high": 63.17079855997699,
+        "cer": 26.757308630907914,
+        "sub_pct": 52.429789736803414,
+        "del_pct": 5.144464049404499,
+        "ins_pct": 4.348625202176151,
+        "ref_words": 54408,
+        "n_utterances": 10478,
+        "n_empty_refs": 0
+      },
+      "light": {
+        "wer": 42.9062235989862,
+        "wer_ci_low": 41.748791161312326,
+        "wer_ci_high": 44.174994565437125,
+        "cer": 17.08381353876016,
+        "sub_pct": 34.99483713507932,
+        "del_pct": 3.2910917112550457,
+        "ins_pct": 4.620294752651835,
+        "ref_words": 53265,
+        "n_utterances": 10478,
+        "n_empty_refs": 0
+      },
+      "strict": {
+        "wer": 41.515066178541254,
+        "wer_ci_low": 40.33490487374128,
+        "wer_ci_high": 42.77448062256096,
+        "cer": 16.42340470702414,
+        "sub_pct": 33.603679714634374,
+        "del_pct": 3.2910917112550457,
+        "ins_pct": 4.620294752651835,
+        "ref_words": 53265,
+        "n_utterances": 10478,
+        "n_empty_refs": 0
+      }
+    }
+  },
+  "paper_reference_raw": {
+    "msa": {
+      "wer": 61.83,
+      "cer": 26.63
+    }
+  }
+}

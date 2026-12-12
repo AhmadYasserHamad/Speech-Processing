@@ -1,0 +1,2 @@
+test_set,n_utterances,wer_zeroshot_small,wer_paper_msa,delta,delta_ci_low,delta_ci_high,bootstrap_p,wilcoxon_p,wilcoxon_p_holm
+msa,10478,42.9062235989862,23.234769548483996,-19.671454050502206,-20.936063940826838,-18.64213902822647,0.0,0.0,0.0

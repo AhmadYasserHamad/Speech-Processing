@@ -91,6 +91,7 @@ def orthographic_share(df: pd.DataFrame) -> pd.DataFrame:
             "wer_strict": strict,
             "light_drop_pts": raw - light,
             "strict_extra_drop_pts": light - strict,
+            "orthographic_share_of_raw_errors_pct": 100.0 * (raw - strict) / raw if raw else float("nan"),
             "orthographic_share_of_light_errors_pct": 100.0 * (light - strict) / light if light else float("nan"),
         })
     return pd.DataFrame(rows)

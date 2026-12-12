@@ -1,0 +1,2 @@
+test_set,flag_wer_over_100,flag_runaway,flag_repetition,flag_truncated,flag_any
+msa,0.32448940637526247,0.0,0.019087612139721318,0.038175224279442636,0.3435770185149838
