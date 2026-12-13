@@ -4,7 +4,11 @@
 OpenAI's):
 
 * batch transcription of files or arrays; audio is converted to 16 kHz mono first;
-* greedy (``num_beams=1``) or beam search, with an n-best list of alternatives;
+* greedy (``num_beams=1``) or beam search, with an n-best list of alternatives. Beam search
+  calls transformers' generic beam search: Whisper's own ``generate`` answers an n-best
+  request by running one full beam search per requested hypothesis on copies of the input,
+  so all n "alternatives" are the same 1-best (and the GPU load is n times larger: this ran
+  out of memory on Kaggle's T4);
 * a confidence score per hypothesis: exp(mean token log-probability), obtained by
   re-scoring the decoded tokens with one teacher-forced pass (version-independent and
   exact, unlike reading scores back out of ``generate``);
@@ -25,6 +29,7 @@ from typing import List, Optional, Sequence, Tuple, Union
 import numpy as np
 import torch
 from transformers import WhisperForConditionalGeneration
+from transformers.generation.utils import GenerationMixin
 from transformers.modeling_outputs import BaseModelOutput
 
 from arabic_asr.data.audio import TARGET_SR, load_audio, prepare_waveform
@@ -36,6 +41,8 @@ from arabic_asr.model.whisper_model import configure_generation, special_token_i
 from arabic_asr.utils import autocast_context, get_device, resolve_precision
 
 AudioInput = Union[str, Path, np.ndarray]
+
+MAX_BEAM_SEQUENCES = 40  # inputs x beams decoded at once; 200 overflowed a 15 GB T4
 
 
 @dataclass
@@ -217,21 +224,30 @@ class Transcriber:
         return results
 
     @torch.inference_mode()
+    def _generate(self, feats: torch.Tensor) -> torch.Tensor:
+        """Token sequences, ``n_best`` per input (best first, grouped by input)."""
+        with autocast_context(self.precision, self.device):
+            if self.num_beams == 1:
+                # Greedy: Whisper's own generate, as in the paper's evaluation.
+                generated = self.model.generate(input_features=feats, language=self.language, task=self.task,
+                                                num_beams=1, max_new_tokens=self.max_new_tokens, use_cache=True)
+            else:
+                prompt = torch.tensor([self.prompt] * feats.shape[0], dtype=torch.long, device=feats.device)
+                generated = GenerationMixin.generate(
+                    self.model, input_features=feats, decoder_input_ids=prompt, num_beams=self.num_beams,
+                    num_return_sequences=self.n_best, max_new_tokens=self.max_new_tokens, use_cache=True)
+        return generated.sequences if hasattr(generated, "sequences") else generated
+
+    @torch.inference_mode()
     def decode_features(self, features: torch.Tensor) -> List[List[Hypothesis]]:
         """features: (batch, n_mels, 3000) -> n-best hypotheses per input (best first)."""
+        step = max(1, MAX_BEAM_SEQUENCES // self.num_beams)
+        if self.num_beams > 1 and features.shape[0] > step:
+            return [h for start in range(0, features.shape[0], step)
+                    for h in self.decode_features(features[start : start + step])]
         feats = features.to(self.device)
         per_input = self.n_best
-        with autocast_context(self.precision, self.device):
-            generated = self.model.generate(
-                input_features=feats,
-                language=self.language,
-                task=self.task,
-                num_beams=self.num_beams,
-                num_return_sequences=per_input,
-                max_new_tokens=self.max_new_tokens,
-                use_cache=True,
-            )
-        sequences = generated.sequences if hasattr(generated, "sequences") else generated
+        sequences = self._generate(feats)
         parsed = [self._content(seq.tolist()) for seq in sequences.cpu()]
         texts = self.tokenizer.batch_decode([c for c, _ in parsed], skip_special_tokens=True)
         scores = [(0.0, 0)] * len(parsed)

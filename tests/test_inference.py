@@ -64,6 +64,25 @@ def test_hypothesis_is_cut_only_when_its_text_fills_the_budget():
     assert Transcriber._content(t, prompt + [11, 12, 13, 14]) == ([11, 12, 13, 14], False)
 
 
+def test_beam_search_returns_a_real_n_best_list(tiny_model_dir, monkeypatch):
+    # Whisper's generate() answers num_return_sequences=k with k copies of the 1-best.
+    import torch
+
+    from arabic_asr.inference import transcriber as tr_module
+
+    torch.manual_seed(0)
+    feats = torch.randn(3, 80, 3000)
+    kwargs = dict(device="cpu", max_new_tokens=6, tokenizer_name="openai/whisper-small")
+    nbest = Transcriber(str(tiny_model_dir), num_beams=3, n_best=3, **kwargs).decode_features(feats)
+    one_best = Transcriber(str(tiny_model_dir), num_beams=3, n_best=1, **kwargs).decode_features(feats)
+    assert all(len(h) == 3 for h in nbest)
+    assert any(len({x.text for x in h}) > 1 for h in nbest)        # alternatives, not copies
+    assert [h[0].text for h in nbest] == [h[0].text for h in one_best]
+    monkeypatch.setattr(tr_module, "MAX_BEAM_SEQUENCES", 3)         # one input per generate call
+    chunked = Transcriber(str(tiny_model_dir), num_beams=3, n_best=3, **kwargs).decode_features(feats)
+    assert [[x.text for x in h] for h in chunked] == [[x.text for x in h] for h in nbest]
+
+
 def test_transcriber_end_to_end_with_tiny_model(tiny_model_dir):
     tr = Transcriber(str(tiny_model_dir), device="cpu", num_beams=2, n_best=2, max_new_tokens=5,
                      tokenizer_name="openai/whisper-small")

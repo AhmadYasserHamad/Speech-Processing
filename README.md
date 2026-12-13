@@ -16,7 +16,7 @@ numbers can be compared with the paper's and the effect of spelling can be measu
 
 | Brief item | Where | Notes |
 |---|---|---|
-| A. Python 3.9+, PyTorch, transformers [8] | `pyproject.toml`, `requirements.txt` | Package `arabic_asr` under `src/`, 47 unit tests |
+| A. Python 3.9+, PyTorch, transformers [8] | `pyproject.toml`, `requirements.txt` | Package `arabic_asr` under `src/`, 48 unit tests |
 | B. Real dataset, >= 10 h | `configs/data.yaml` | Common Voice 16.1 Arabic (~40 h train + 13 h test) and MASC dialects (~90 h), via the authors' Hugging Face copies [6] |
 | C1. Preprocessing | `src/arabic_asr/data/` | Audio loading and resampling, Whisper log-Mel (own PyTorch implementation, verified against Hugging Face), waveform augmentation plus SpecAugment [9], three-level Arabic text normalisation, training-data filters, leakage removal, speaker-disjoint validation. See [docs/PREPROCESSING.md](docs/PREPROCESSING.md) |
 | C2. Model | `src/arabic_asr/model/whisper_model.py` | Pre-trained `openai/whisper-small` (244M) fine-tuned end to end, as in the paper |
@@ -126,10 +126,31 @@ decoding; full report with error analysis in
 * Runaway outputs are rare: 0.04% of the paper model's hypotheses (0.22% zero-shot) reach
   the 225-token limit.
 
-**E1** (our MSA model) is in progress: Kaggle's 12-hour limit stopped the first run after
-step 3,000 of 5,000, with checkpoints at step 2,750 (validation WER, light: 37.6 at step 250,
-28.1 at step 2,750). It resumes from there; test results follow. E0b, E2, E3, the LM and
-speed experiments have not run yet.
+**E0b, E1, E2: all six test sets** (greedy decoding, full test sets; WER %, light level unless
+noted). Paired significance tests and error analysis come from the report cells, which have
+not run yet.
+
+| Test set | Paper's pooled model (raw / light) | Paper (raw) | E1, ours, MSA only (light) | E2, ours, pooled (raw / light) | E2 vs. paper's pooled (light) |
+|---|---|---|---|---|---|
+| MSA | 56.16 / 35.31 | 56.18 | 22.39 | 46.89 / 23.22 | -12.09 |
+| Egyptian | 78.25 / 75.37 | 77.96 | 82.87 | 76.43 / 73.20 | -2.17 |
+| Gulf | 85.21 / 81.71 | 84.92 | 88.70 | 88.28 / 83.48 | +1.77 |
+| Iraqi | 87.60 / 84.20 | 87.02 | 91.13 | 83.77 / 79.56 | -4.64 |
+| Levantine | 77.10 / 72.13 | 76.88 | 77.37 | 75.59 / 70.00 | -2.13 |
+| Maghrebi | 94.85 / 92.34 | 94.74 | 91.91 | 94.86 / 91.79 | -0.55 |
+
+* E0b: our evaluation reproduces the paper's pooled-model numbers within 0.6 raw points.
+  Unlike MSA, the dialect errors are mostly real: strict scoring removes only 3-9% of the raw
+  WER per dialect (41% on MSA).
+* E1 (MSA, 5,000 steps) beats the paper's MSA model at the light and strict levels (22.39 vs.
+  23.23, 21.26 vs. 22.07) and is 0.46 points worse at raw, where its unpunctuated output is
+  penalised.
+* E2 is better than the paper's pooled model on five of six test sets, by far on MSA (15% MSA
+  replay keeps it within 0.8 points of E1), and worse on Gulf. Dialect WERs stay high
+  (70-92%), and the model still loops on some dialect clips (a sung Egyptian validation clip
+  repeats until the 225-token limit).
+
+The LM rescoring, speed and E3 experiments have not run yet.
 
 ## Repository layout
 
@@ -144,7 +165,7 @@ src/arabic_asr/
   training/   trainer, checkpointing
   inference/  transcriber, lm (Kneser-Ney), rescoring
   evaluation/ metrics, error_analysis, statistics, report, runner, paper_reference
-tests/        47 unit tests (synthetic data and a tiny random Whisper; no GPU or dataset download needed)
+tests/        48 unit tests (synthetic data and a tiny random Whisper; no GPU or dataset download needed)
 ```
 
 ## References

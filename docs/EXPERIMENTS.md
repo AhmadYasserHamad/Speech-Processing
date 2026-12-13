@@ -37,20 +37,20 @@ again; `RESTORE_FROM = "auto"` in the settings cell finds it. The restore cell c
 | Step | Command (see the notebook) | Output | Rough T4 time* |
 |---|---|---|---|
 | 1. Tests | `pytest` | all green | 1 min |
-| 2. Prepare MSA | `prepare_data.py --sources msa` | `cache/msa/{train,test}` | 10-20 min |
+| 2. Prepare MSA | `prepare_data.py --sources msa` | `cache/msa/{train,test}` | 5 min (measured) |
 | 3. E0a baselines on MSA | `evaluate.py --model openai/whisper-small --test-sets msa` and `otozz/whisper-small-ar_tsize_1.0` | `results/e0_*` | 1.6-1.7 h each (measured, emulated bf16) |
-| 4. E1 train | `train.py --config configs/e1_msa.yaml` | `runs/e1_msa/best` | ~36 min per 250 steps incl. evaluation (measured, emulated bf16); fp16 faster |
-| 5. E1 evaluate | `evaluate.py --model $ASR_RUNS/e1_msa/best` | `results/e1_msa` | 1 h (all test sets) |
-| 6. Prepare dialects | `prepare_data.py --sources egyptian gulf iraqi levantine maghrebi` | `cache/<dialect>/...` | 15-25 min |
-| 7. E0b paper's pooled model | `evaluate.py --model otozz/whisper-small-finetune_all_seed42` | `results/e0_paper_pooled` | 1 h |
-| 8. E2 train | `train.py --config configs/e2_pooled.yaml` | `runs/e2_pooled/best` | 3-5 h |
-| 9. E2 evaluate | `evaluate.py --model $ASR_RUNS/e2_pooled/best` | `results/e2_pooled` | 1 h |
+| 4. E1 train | `train.py --config configs/e1_msa.yaml` | `runs/e1_msa/best` | ~2 h (measured fp16: 7.1 samples/s, ~6 min per 250 steps incl. validation; emulated bf16 was 5.5x slower) |
+| 5. E1 evaluate | `evaluate.py --model $ASR_RUNS/e1_msa/best` | `results/e1_msa` | 1 h (measured, all test sets) |
+| 6. Prepare dialects | `prepare_data.py --sources egyptian gulf iraqi levantine maghrebi` | `cache/<dialect>/...` | 10 min (measured) |
+| 7. E0b paper's pooled model | `evaluate.py --model otozz/whisper-small-finetune_all_seed42` | `results/e0_paper_pooled` | 1.2 h (measured) |
+| 8. E2 train | `train.py --config configs/e2_pooled.yaml` | `runs/e2_pooled/best` | 3.1 h (measured, 8,000 steps) |
+| 9. E2 evaluate | `evaluate.py --model $ASR_RUNS/e2_pooled/best` | `results/e2_pooled` | 1.1 h (measured) |
 | 10. LM | `train_lm.py`, `tune_lm.py`, `evaluate.py --num-beams 5 --lm ...` (subset) | `lm/`, `results/e2_beam_lm` | 1 h |
 | 11. Speed | `benchmark_speed.py --models $ASR_RUNS/e1_msa/best openai/whisper-large-v3` | `results/speed_benchmark.json` | 20 min |
 | 12. Report | `analyze.py results/e0_* results/e1_msa results/e2_pooled ...` | `reports/main/report.md` + figures | 2 min |
 | 13. (optional) E3 | `train.py --config configs/e3_egyptian.yaml`, then evaluate | `runs/e3_egyptian` | 3 h + 1 h |
 
-\* Estimates, not measurements. Check the real speed in the first `train.log` lines
+\* Rows marked measured are from the Kaggle T4 runs (fp16 unless noted); the rest are estimates. Check the real speed in the first `train.log` lines
 (`samples/s`) and adjust.
 
 Do E0 before training anything. If our evaluation of `otozz/whisper-small-ar_tsize_1.0` at
