@@ -25,7 +25,7 @@ from arabic_asr.config import load_experiment_config  # noqa: E402
 from arabic_asr.data.dataset import WhisperCollator, build_experiment_data  # noqa: E402
 from arabic_asr.inference.lm import load_lm  # noqa: E402
 from arabic_asr.inference.rescoring import grid_search  # noqa: E402
-from arabic_asr.inference.transcriber import Transcriber  # noqa: E402
+from arabic_asr.inference.transcriber import COMPRESSION_RATIO_THRESHOLD, Transcriber  # noqa: E402
 from arabic_asr.utils import setup_logging, write_json  # noqa: E402
 
 
@@ -40,6 +40,8 @@ def main() -> int:
     parser.add_argument("--max-new-tokens", type=int, default=225)
     parser.add_argument("--lm-weights", type=float, nargs="*", default=[0.0, 0.1, 0.2, 0.3, 0.5, 0.7, 1.0])
     parser.add_argument("--word-bonuses", type=float, nargs="*", default=[0.0, 0.5, 1.0, 1.5, 2.0])
+    parser.add_argument("--compression-ratio-threshold", type=float, default=COMPRESSION_RATIO_THRESHOLD,
+                        help="drop looping hypotheses above this gzip ratio, greedy if all loop (0 = off)")
     parser.add_argument("--device", default=None)
     parser.add_argument("--out", type=Path, default=Path("results/lm_tuning.json"))
     args = parser.parse_args()
@@ -47,7 +49,8 @@ def main() -> int:
 
     cfg = load_experiment_config(args.config)
     transcriber = Transcriber(args.model, device=args.device, num_beams=args.num_beams, n_best=args.num_beams,
-                              batch_size=args.batch_size, max_new_tokens=args.max_new_tokens)
+                              batch_size=args.batch_size, max_new_tokens=args.max_new_tokens,
+                              compression_ratio_threshold=args.compression_ratio_threshold)
     data = build_experiment_data(cfg.data, transcriber.tokenizer, transcriber.extractor)
     dataset = data.val_loss  # larger stratified validation subset
     if len(dataset) > args.max_samples:
@@ -60,7 +63,10 @@ def main() -> int:
         refs.extend(batch["texts"])
     lm = load_lm(args.lm)
     result = grid_search(nbest, refs, lm, args.lm_weights, args.word_bonuses)
-    result.update(model=args.model, lm=args.lm, num_beams=args.num_beams, n_utterances=len(refs))
+    fallbacks = sum(hyps[0].fallback for hyps in nbest)
+    result.update(model=args.model, lm=args.lm, num_beams=args.num_beams, n_utterances=len(refs),
+                  compression_ratio_threshold=transcriber.loop_threshold, loop_fallbacks=fallbacks)
+    logger.info("%d of %d utterances looped in every beam and were decoded greedily", fallbacks, len(refs))
     write_json(result, args.out)
     logger.info("Beam-search WER without LM: %.2f | best with LM: %.2f (lm_weight=%.2f, word_bonus=%.2f)",
                 result["baseline_wer"], result["best"]["wer"], result["best"]["lm_weight"],

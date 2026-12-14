@@ -1,0 +1,9 @@
+{
+  "runs": [
+    "results/e0_zeroshot_small",
+    "results/e0_paper_msa",
+    "results/e1_msa"
+  ],
+  "primary": "e1_msa",
+  "level": "light"
+}

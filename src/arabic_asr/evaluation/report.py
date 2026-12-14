@@ -16,6 +16,7 @@ import pandas as pd
 
 from arabic_asr.data.text_normalization import LEVELS
 from arabic_asr.evaluation import error_analysis as ea
+from arabic_asr.evaluation.metrics import COMPRESSION_RATIO_THRESHOLD, compression_ratio
 from arabic_asr.evaluation.paper_reference import CHECKPOINT_REFERENCE
 from arabic_asr.evaluation.statistics import holm_bonferroni, paired_bootstrap, wilcoxon_paired
 from arabic_asr.utils import read_json, write_json
@@ -195,26 +196,51 @@ def format_p(p: float, floor: float = 0.001) -> str:
     return f"< {floor:g}" if p < floor else f"{p:.3g}"
 
 
+def is_loop(hyps: pd.Series) -> pd.Series:
+    """Looping output: the gzip compression ratio the beam-search guard uses (on the raw hypothesis)."""
+    return hyps.astype(str).map(compression_ratio) > COMPRESSION_RATIO_THRESHOLD
+
+
 def paired_comparison(run_a: Dict, run_b: Dict, level: str = "light") -> pd.DataFrame:
-    """Per test set: WER(b) - WER(a) on the utterances both runs scored."""
+    """Per test set: WER(b) - WER(a) on the utterances both runs scored.
+
+    Besides the corpus-level tests, counts the utterances where each run has fewer errors (what
+    the Wilcoxon test sees) and the looping outputs of each run, and recomputes both WERs without
+    the utterances where either run loops: a few looping outputs can hide a consistent per-utterance
+    difference in the corpus WER."""
     a, b = run_a["predictions"], run_b["predictions"]
+    name_a, name_b = run_a["name"], run_b["name"]
     merged = a.merge(b, on=["id", "test_set"], suffixes=("_a", "_b"))
     rows = []
     for test_set, g in merged.groupby("test_set", sort=False):
         g = g[g[f"w_ref_{level}_a"] > 0]
         if g.empty:
             continue
-        boot = paired_bootstrap(g[f"w_err_{level}_a"], g[f"w_err_{level}_b"], g[f"w_ref_{level}_a"])
-        wil = wilcoxon_paired(g[f"w_err_{level}_a"], g[f"w_err_{level}_b"])
+        err_a, err_b, ref = g[f"w_err_{level}_a"], g[f"w_err_{level}_b"], g[f"w_ref_{level}_a"]
+        boot = paired_bootstrap(err_a, err_b, ref)
+        wil = wilcoxon_paired(err_a, err_b)
+        loop_a, loop_b = is_loop(g["hyp_a"]), is_loop(g["hyp_b"])
+        clean = ~(loop_a | loop_b)
+        clean_ref = max(1, ref[clean].sum())
         rows.append({"test_set": test_set, "n_utterances": len(g),
-                     f"wer_{run_a['name']}": 100 * g[f"w_err_{level}_a"].sum() / g[f"w_ref_{level}_a"].sum(),
-                     f"wer_{run_b['name']}": 100 * g[f"w_err_{level}_b"].sum() / g[f"w_ref_{level}_a"].sum(),
+                     f"wer_{name_a}": 100 * err_a.sum() / ref.sum(),
+                     f"wer_{name_b}": 100 * err_b.sum() / ref.sum(),
                      "delta": boot["delta"], "delta_ci_low": boot["low"], "delta_ci_high": boot["high"],
-                     "bootstrap_p": boot["p_value"], "wilcoxon_p": wil["p_value"]})
+                     "bootstrap_p": boot["p_value"], "wilcoxon_p": wil["p_value"],
+                     f"fewer_errors_{name_a}": int((err_a < err_b).sum()),
+                     f"fewer_errors_{name_b}": int((err_b < err_a).sum()),
+                     f"loops_{name_a}": int(loop_a.sum()), f"loops_{name_b}": int(loop_b.sum()),
+                     f"wer_no_loops_{name_a}": 100 * err_a[clean].sum() / clean_ref,
+                     f"wer_no_loops_{name_b}": 100 * err_b[clean].sum() / clean_ref})
     out = pd.DataFrame(rows)
     if len(out):
-        out["wilcoxon_p_holm"] = holm_bonferroni(out["wilcoxon_p"].tolist())
+        out.insert(out.columns.get_loc("wilcoxon_p") + 1, "wilcoxon_p_holm",
+                   holm_bonferroni(out["wilcoxon_p"].tolist()))
     return out
+
+
+# Columns of paired_comparison shown in the per-utterance table rather than the significance table.
+PER_UTTERANCE_PREFIXES = ("fewer_errors_", "loops_", "wer_no_loops_")
 
 
 # --------------------------------------------------------------------------- report
@@ -342,7 +368,8 @@ def build_report(run_dirs: Sequence[Path], out_dir: Path, primary: Optional[str]
     if compare and len(compare) == 2 and all(c in by_name for c in compare):
         comp = paired_comparison(by_name[compare[0]], by_name[compare[1]], level)
         comp.to_csv(tab_dir / f"paired_{compare[0]}_vs_{compare[1]}.csv", index=False)
-        shown = comp.copy()
+        per_utt = [c for c in comp.columns if c.startswith(PER_UTTERANCE_PREFIXES)]
+        shown = comp.drop(columns=per_utt)
         for column in [c for c in shown.columns if c.endswith("_p") or c.endswith("_holm")]:
             # 1,000 bootstrap resamples resolve two-sided p-values down to 0.002
             floor = BOOTSTRAP_P_FLOOR if column.startswith("bootstrap") else 0.001
@@ -351,6 +378,13 @@ def build_report(run_dirs: Sequence[Path], out_dir: Path, primary: Optional[str]
                "`delta` = WER(second) - WER(first) on identical utterances; negative favours the second model. "
                "p-values: paired bootstrap and Wilcoxon signed-rank (Holm-corrected across test sets).", "",
                markdown_table(shown, floatfmt="{:.4g}")]
+        if per_utt:
+            md += ["", "The bootstrap tests corpus WER, which a few long looping outputs can dominate; Wilcoxon "
+                   "tests which model has fewer errors utterance by utterance. `fewer_errors_*`: utterances "
+                   "where that model has fewer errors (the rest are ties). `loops_*`: outputs with a gzip "
+                   f"compression ratio above {COMPRESSION_RATIO_THRESHOLD:g}. `wer_no_loops_*`: WER without the "
+                   "utterances where either model loops.", "",
+                   markdown_table(comp[["test_set", "n_utterances"] + per_utt])]
 
     # 11. Timing
     timing_rows = []

@@ -1,0 +1,2 @@
+test_set,n_utterances,wer_paper_msa,wer_e1_msa,delta,delta_ci_low,delta_ci_high,bootstrap_p,wilcoxon_p,wilcoxon_p_holm,fewer_errors_paper_msa,fewer_errors_e1_msa,loops_paper_msa,loops_e1_msa,wer_no_loops_paper_msa,wer_no_loops_e1_msa
+msa,10478,23.234769548483996,22.38993710691824,-0.8448324415657561,-1.1871219182682273,-0.5170666320133783,0.0,3.583318327435041e-06,3.583318327435041e-06,1803,2068,4,0,23.170983677379365,22.35767012904074

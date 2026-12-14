@@ -16,13 +16,13 @@ numbers can be compared with the paper's and the effect of spelling can be measu
 
 | Brief item | Where | Notes |
 |---|---|---|
-| A. Python 3.9+, PyTorch, transformers [8] | `pyproject.toml`, `requirements.txt` | Package `arabic_asr` under `src/`, 48 unit tests |
+| A. Python 3.9+, PyTorch, transformers [8] | `pyproject.toml`, `requirements.txt` | Package `arabic_asr` under `src/`, 49 unit tests |
 | B. Real dataset, >= 10 h | `configs/data.yaml` | Common Voice 16.1 Arabic (~40 h train + 13 h test) and MASC dialects (~90 h), via the authors' Hugging Face copies [6] |
 | C1. Preprocessing | `src/arabic_asr/data/` | Audio loading and resampling, Whisper log-Mel (own PyTorch implementation, verified against Hugging Face), waveform augmentation plus SpecAugment [9], three-level Arabic text normalisation, training-data filters, leakage removal, speaker-disjoint validation. See [docs/PREPROCESSING.md](docs/PREPROCESSING.md) |
 | C2. Model | `src/arabic_asr/model/whisper_model.py` | Pre-trained `openai/whisper-small` (244M) fine-tuned end to end, as in the paper |
 | C3. Training | `src/arabic_asr/training/trainer.py` | Custom loop: cross-entropy with teacher forcing, AdamW [11] (0.9, 0.99), warm-up plus linear decay, fp16/bf16, gradient clipping and checkpointing, validation loss and WER, early stopping, best and resumable checkpoints |
-| C4. Inference | `src/arabic_asr/inference/` | Batch transcription, greedy or beam search, n-best alternatives with confidence scores, chunking for audio over 30 s, Kneser-Ney word 3-gram LM rescoring [10] |
-| C5. Evaluation | `src/arabic_asr/evaluation/` | Corpus WER/CER at raw/light/strict levels with bootstrap CIs, per-dialect breakdown, substitution/deletion/insertion analysis, top confusions, hallucination flags, length buckets, gender/age/code-switching slices, calibration, paired significance tests, speed benchmark |
+| C4. Inference | `src/arabic_asr/inference/` | Batch transcription, greedy or beam search (with a guard against repetition loops), n-best alternatives with confidence scores, chunking for audio over 30 s, Kneser-Ney word 3-gram LM rescoring [10] |
+| C5. Evaluation | `src/arabic_asr/evaluation/` | Corpus WER/CER at raw/light/strict levels with bootstrap CIs, per-dialect breakdown, substitution/deletion/insertion analysis, top confusions, hallucination flags, length buckets, gender/age/code-switching slices, calibration, paired significance tests with per-utterance win counts and loop-free WER, speed benchmark |
 | C6. Demo UI | not yet | `Transcriber.transcribe()` already returns text, confidence and alternatives for the UI |
 
 ## How to run
@@ -87,7 +87,7 @@ flowchart LR
 | E0 | `openai/whisper-small`, the authors' `ar_tsize_1.0` and `finetune_all_seed42` | none | Reproduce the paper's numbers with our evaluation; measure how much of its error is orthographic |
 | E1 | `openai/whisper-small` | Common Voice MSA | Paper's RQ1 model plus our preprocessing |
 | E2 | E1 | 5 MASC dialects pooled + 15% MSA replay | Main and demo model; the paper's pooled model, with less MSA forgetting |
-| E3 (optional) | E1 | Egyptian only | Dialect-specific vs. pooled (the paper's RQ3) |
+| E3 (optional) | E1 | Egyptian + 15% MSA replay | Dialect-specific vs. pooled (the paper's RQ3) |
 
 ## Where we differ from the paper and its code
 
@@ -100,6 +100,7 @@ flowchart LR
 | Augmentation | None | Speed, gain, noise (MSA audio); SpecAugment (all) |
 | Pooled model | 5,000 steps like single-dialect models | 8,000 steps with early stopping, plus MSA replay |
 | Training failures | Retries the run up to 10 times | Exact resume from the last checkpoint |
+| Beam search | Not used (greedy) | Optional, with a loop guard: hypotheses with gzip compression ratio > 2.4 (OpenAI's Whisper threshold) are dropped, greedy if all beams loop |
 | Seeds | 3 | 1 (compute budget); stated as a limitation |
 | Preprocessing code | Not released | `src/arabic_asr/data/` |
 
@@ -127,8 +128,9 @@ decoding; full report with error analysis in
   the 225-token limit.
 
 **E0b, E1, E2: all six test sets** (greedy decoding, full test sets; WER %, light level unless
-noted). Paired significance tests and error analysis come from the report cells, which have
-not run yet.
+noted). Full reports with error analysis and paired tests:
+[results/report_main/report.md](results/report_main/report.md) (paper's pooled model, E1, E2)
+and [results/report_msa/report.md](results/report_msa/report.md) (zero-shot, paper's MSA model, E1).
 
 | Test set | Paper's pooled model (raw / light) | Paper (raw) | E1, ours, MSA only (light) | E2, ours, pooled (raw / light) | E2 vs. paper's pooled (light) |
 |---|---|---|---|---|---|
@@ -144,13 +146,87 @@ not run yet.
   WER per dialect (41% on MSA).
 * E1 (MSA, 5,000 steps) beats the paper's MSA model at the light and strict levels (22.39 vs.
   23.23, 21.26 vs. 22.07) and is 0.46 points worse at raw, where its unpunctuated output is
-  penalised.
-* E2 is better than the paper's pooled model on five of six test sets, by far on MSA (15% MSA
-  replay keeps it within 0.8 points of E1), and worse on Gulf. Dialect WERs stay high
-  (70-92%), and the model still loops on some dialect clips (a sung Egyptian validation clip
-  repeats until the 225-token limit).
+  penalised. The light gain is significant (paired bootstrap 95% CI -1.19 to -0.52, p < 0.002;
+  Wilcoxon p = 4e-6).
+* E2 is better than the paper's pooled model on five of six test sets by corpus WER, by far on
+  MSA (15% MSA replay keeps it within 0.8 points of E1), and worse on Gulf. Dialect WERs stay
+  high (70-92%).
+* By corpus WER the dialect differences are significant only on Iraqi (paired bootstrap p =
+  0.038). Per utterance, though, E2 makes fewer errors than the paper's model 1.8-4.5 times as
+  often as the reverse on every test set (Wilcoxon p < 1e-40 after Holm correction). The two
+  disagree because both models loop on 1-2% of dialect clips (gzip compression ratio of the
+  output > 2.4), and those few clips hold a large share of all errors. Without the clips where
+  either model loops, E2 is 5-7 light points better on every dialect:
 
-The LM rescoring, speed and E3 experiments have not run yet.
+| Test set | Utterances where E2 / the paper's model has fewer errors | Clips looping (paper / E2) | Light WER without looping clips (paper / E2) | Corpus WER difference, bootstrap p |
+|---|---|---|---|---|
+| MSA | 4,822 / 1,074 | 10 / 3 | 35.17 / 22.85 | < 0.002 |
+| Egyptian | 1,717 / 771 | 61 / 59 | 72.29 / 65.79 | 0.30 |
+| Gulf | 1,950 / 1,020 | 120 / 124 | 74.22 / 68.06 | 0.57 |
+| Iraqi | 1,191 / 560 | 24 / 26 | 81.68 / 74.62 | 0.038 |
+| Levantine | 1,284 / 684 | 35 / 38 | 69.34 / 63.62 | 0.21 |
+| Maghrebi | 1,411 / 794 | 76 / 87 | 83.06 / 77.86 | 0.84 |
+
+Section 10 of [the report](results/report_main/report.md) has these columns for every
+comparison (`tables/paired_paper_pooled_vs_e2_pooled.csv`).
+
+**E3: dialect-specific vs. pooled** (greedy decoding, full test sets; WER %). The paper's
+columns are the mean of three seeds, raw level [1]:
+
+| Test set | E3, Egyptian + MSA replay (raw / light) | E2, pooled (raw / light) | Paper's Egyptian models (raw) | Paper's pooled models (raw) |
+|---|---|---|---|---|
+| Egyptian | 72.88 / 69.51 | 76.43 / 73.20 | 72.15 | 79.57 |
+| Gulf | 105.66 / 102.04 | 88.28 / 83.48 | 92.06 | 88.39 |
+| Iraqi | 100.86 / 97.74 | 83.77 / 79.56 | 97.61 | 90.31 |
+| Levantine | 87.32 / 82.53 | 75.59 / 70.00 | 90.35 | 79.02 |
+| Maghrebi | 104.01 / 101.79 | 94.86 / 91.79 | 100.40 | 97.31 |
+| MSA | 48.36 / 25.41 | 46.89 / 23.22 | 59.58 | 56.14 |
+
+* On Egyptian, the Egyptian model beats the pooled one by 3.7 light points (69.51 vs. 73.20),
+  the same direction as the paper, and is 0.73 raw points from the paper's Egyptian models.
+  E3 started from E1 and stopped early after 4,750 steps (best at 4,000).
+* That Egyptian gain is not significant by corpus WER (95% CI -8.17 to +0.42, p = 0.094), but
+  E3 has fewer errors on 1,404 Egyptian utterances against E2's 896 (Wilcoxon p < 1e-28), and
+  without looping clips it leads by 3.3 points (62.36 vs. 65.66). Full report:
+  [results/report_specific_vs_pooled/report.md](results/report_specific_vs_pooled/report.md).
+* On the other dialects it is much worse than E2 (all p <= 0.002): above 100% WER on Gulf,
+  Iraqi and Maghrebi, so its outputs hold more errors than the references have words. It also
+  loops more (160 Gulf clips against E2's 124). The paper's Egyptian models show the same
+  pattern (97.6 Iraqi, 100.4 Maghrebi raw); our Gulf result is 13.6 points worse than theirs.
+* With MSA replay, E3 loses 3.0 light points against E1 on MSA (25.41 vs. 22.39); the paper's
+  Egyptian models, trained without replay, reach 59.58 raw against our 48.36.
+
+**Speed** (greedy, fp16, Kaggle T4, 200 MSA test utterances):
+
+| Model | Parameters | s/utterance, batch 1 | s/utterance, batch 16 | Real-time factor, batch 1 | Paper, A100 (s/utterance) |
+|---|---|---|---|---|---|
+| E1 (whisper-small, fine-tuned) | 242M | 0.264 | 0.071 | 0.059 | 0.12 |
+| `openai/whisper-large-v3` | 1,543M | 0.802 | 0.333 | 0.180 | 0.29 |
+
+whisper-small is 3.0x faster than large-v3 at batch 1 and 4.7x at batch 16 (paper: 2.4x).
+
+**Beam search and LM rescoring** (E2, 500 random utterances per test set, light WER; plain
+5-beam run from Kaggle version 3 in `results/e2_beam5_plain`):
+
+| | MSA | Egyptian | Gulf | Iraqi | Levantine | Maghrebi |
+|---|---|---|---|---|---|---|
+| Greedy, same utterances | 25.97 | 77.34 | 85.03 | 91.60 | 70.01 | 95.19 |
+| Plain 5-beam search | 20.23 | 92.01 | 123.49 | 114.86 | 75.12 | 132.27 |
+| Looping outputs of 500: beam / greedy | 1 / 1 | 26 / 8 | 45 / 14 | 20 / 7 | 15 / 6 | 32 / 10 |
+| Beam, looping outputs replaced by greedy | 24.66 | 75.49 | 82.63 | 90.97 | 61.62 | 92.62 |
+
+* Beam search ranks hypotheses by mean token log-probability, and a repeated phrase grows more
+  probable with each repetition, so on uncertain dialect audio a looping beam can win. Beam
+  search loops about three times as often as greedy decoding; 135 of its 139 looping outputs
+  run to the 225-token limit, and they hold 20-50% of its dialect word errors.
+* The transcriber now drops hypotheses with a gzip compression ratio above 2.4. Only 19 of the
+  31,195 test references (laughter, chants) are that repetitive. Replacing the looping beam
+  outputs with the greedy ones makes beam search better than greedy on every test set (last
+  row). On MSA it costs 4.4 points against plain beam search, all from one laughing clip: beam
+  search writes the laughter as one long word, greedy decoding as "ها" 113 times.
+* The guarded beam search and LM rescoring (Kaggle version 4) keep all five beams, so a looping
+  best beam is replaced by the next beam before falling back to greedy. On the unguarded n-best
+  lists, LM rescoring lowered validation WER from 90.1 to 86.8 (`results/lm_tuning_plain.json`).
 
 ## Repository layout
 
@@ -165,7 +241,7 @@ src/arabic_asr/
   training/   trainer, checkpointing
   inference/  transcriber, lm (Kneser-Ney), rescoring
   evaluation/ metrics, error_analysis, statistics, report, runner, paper_reference
-tests/        48 unit tests (synthetic data and a tiny random Whisper; no GPU or dataset download needed)
+tests/        49 unit tests (synthetic data and a tiny random Whisper; no GPU or dataset download needed)
 ```
 
 ## References

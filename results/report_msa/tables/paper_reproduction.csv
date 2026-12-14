@@ -1,0 +1,3 @@
+model,test_set,paper_wer,our_wer_raw,paper_cer,our_cer_raw
+zeroshot_small,msa,61.83,61.92287898838406,26.63,26.757308630907914
+paper_msa,msa,45.93,45.838847228348776,20.11,19.791822301907466

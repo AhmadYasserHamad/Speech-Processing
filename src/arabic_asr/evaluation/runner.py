@@ -29,15 +29,21 @@ from arabic_asr.data.dataset import WhisperCollator, build_eval_dataset
 from arabic_asr.evaluation.error_analysis import add_level_columns, summary_by_test_set
 from arabic_asr.evaluation.paper_reference import CHECKPOINT_REFERENCE
 from arabic_asr.inference.lm import load_lm
-from arabic_asr.inference.transcriber import Transcriber
+from arabic_asr.inference.transcriber import COMPRESSION_RATIO_THRESHOLD, Transcriber
 from arabic_asr.utils import get_logger, read_json, write_json
 
 META_COLUMNS = ("duration", "gender", "age", "accent", "has_latin", "has_music", "has_diacritics")
 
 # Settings that change the numbers, with the defaults assumed for summaries written before a
-# setting was recorded (``seed`` was added later). Batch size and precision are left out.
+# setting was recorded (``seed`` and the beam-search loop guard were added later). Batch size and
+# precision are left out.
 RESULT_SETTINGS = {"split": "test", "max_samples": None, "num_beams": 1, "n_best": 1, "max_new_tokens": 225,
-                   "lm": None, "lm_weight": 0.0, "word_bonus": 0.0, "seed": 0}
+                   "lm": None, "lm_weight": 0.0, "word_bonus": 0.0, "seed": 0, "compression_ratio_threshold": None}
+
+
+def loop_threshold(num_beams: int, threshold: Optional[float] = COMPRESSION_RATIO_THRESHOLD) -> Optional[float]:
+    """The loop-guard threshold that applies: beam search only (None for greedy or when off)."""
+    return threshold if (num_beams > 1 and threshold) else None
 
 
 def checkpoint_fingerprint(model: str) -> Optional[Dict]:
@@ -91,6 +97,7 @@ def evaluate_checkpoint(
     save_nbest: bool = False,
     seed: int = 0,
     n_boot: int = 1000,
+    compression_ratio_threshold: Optional[float] = COMPRESSION_RATIO_THRESHOLD,
 ) -> Dict:
     logger = get_logger()
     out = Path(out_dir)
@@ -98,7 +105,8 @@ def evaluate_checkpoint(
     lm = load_lm(lm_path) if lm_path else None
     transcriber = Transcriber(model, device=device, precision=precision, num_beams=num_beams, n_best=n_best,
                               max_new_tokens=max_new_tokens, batch_size=batch_size, compute_scores=True,
-                              lm=lm, lm_weight=lm_weight, word_bonus=word_bonus)
+                              lm=lm, lm_weight=lm_weight, word_bonus=word_bonus,
+                              compression_ratio_threshold=compression_ratio_threshold)
     collator = WhisperCollator(transcriber.prompt[0])
     rows: List[Dict] = []
     timing: Dict[str, Dict] = {}
@@ -129,6 +137,7 @@ def evaluate_checkpoint(
                         "avg_logprob": best.avg_logprob,
                         "hyp_tokens": best.n_tokens,
                         "finished": best.finished,
+                        "fallback": best.fallback,
                     }
                     record.update({c: m[c] for c in META_COLUMNS if c in m})
                     rows.append(record)
@@ -137,6 +146,7 @@ def evaluate_checkpoint(
                                                        "hypotheses": [h.to_dict() for h in hyps]},
                                                       ensure_ascii=False) + "\n")
             elapsed = time.time() - start
+            fallbacks = sum(r["fallback"] for r in rows if r["test_set"] == source)
             audio_seconds = float(meta["duration"].to_numpy()[dataset.rows].sum())
             timing[source] = {
                 "utterances": len(dataset),
@@ -144,9 +154,11 @@ def evaluate_checkpoint(
                 "seconds": round(elapsed, 1),
                 "seconds_per_utterance": elapsed / max(1, len(dataset)),
                 "real_time_factor": elapsed / max(1e-6, audio_seconds),
+                "loop_fallbacks": int(fallbacks),
             }
-            logger.info("%s: %d utterances in %.0fs (%.3f s/utt)", source, len(dataset), elapsed,
-                        timing[source]["seconds_per_utterance"])
+            logger.info("%s: %d utterances in %.0fs (%.3f s/utt)%s", source, len(dataset), elapsed,
+                        timing[source]["seconds_per_utterance"],
+                        f" | {fallbacks} looped in every beam, decoded greedily" if transcriber.loop_threshold else "")
     finally:
         if nbest_handle:
             nbest_handle.close()
@@ -167,7 +179,8 @@ def evaluate_checkpoint(
         "checkpoint": checkpoint_fingerprint(model),
         "settings": {"split": split, "max_samples": max_samples, "batch_size": batch_size, "num_beams": num_beams,
                      "n_best": n_best, "max_new_tokens": max_new_tokens, "lm": lm_path, "lm_weight": lm_weight,
-                     "word_bonus": word_bonus, "seed": seed, "precision": transcriber.precision,
+                     "word_bonus": word_bonus, "seed": seed,
+                     "compression_ratio_threshold": transcriber.loop_threshold, "precision": transcriber.precision,
                      "device": str(transcriber.device)},
         "timing": timing,
         "results": results,

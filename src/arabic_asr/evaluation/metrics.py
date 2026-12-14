@@ -9,12 +9,21 @@ that only contained "♪") are excluded at that level and counted separately.
 
 from __future__ import annotations
 
+import zlib
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Sequence, Tuple
 
 import jiwer
 
 from arabic_asr.data.text_normalization import LEVELS, normalize_text
+
+COMPRESSION_RATIO_THRESHOLD = 2.4  # OpenAI Whisper's limit for repetitive (looping) output
+
+
+def compression_ratio(text: str) -> float:
+    """UTF-8 size over gzip (zlib) size: ~1 or less for normal short text, large for loops."""
+    data = text.encode("utf-8")
+    return len(data) / len(zlib.compress(data)) if data else 0.0
 
 
 @dataclass

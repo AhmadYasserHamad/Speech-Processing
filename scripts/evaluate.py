@@ -29,7 +29,13 @@ import pandas as pd  # noqa: E402
 
 from arabic_asr import ALL_SOURCES  # noqa: E402
 from arabic_asr.config import expand_env  # noqa: E402
-from arabic_asr.evaluation.runner import evaluate_checkpoint, finished_evaluation, print_summary  # noqa: E402
+from arabic_asr.evaluation.runner import (  # noqa: E402
+    evaluate_checkpoint,
+    finished_evaluation,
+    loop_threshold,
+    print_summary,
+)
+from arabic_asr.inference.transcriber import COMPRESSION_RATIO_THRESHOLD  # noqa: E402
 from arabic_asr.utils import setup_logging  # noqa: E402
 
 
@@ -49,6 +55,9 @@ def main() -> int:
     parser.add_argument("--lm", default=None)
     parser.add_argument("--lm-weight", type=float, default=0.0)
     parser.add_argument("--word-bonus", type=float, default=0.0)
+    parser.add_argument("--compression-ratio-threshold", type=float, default=COMPRESSION_RATIO_THRESHOLD,
+                        help="beam search: drop looping hypotheses above this gzip ratio, greedy if all loop "
+                             "(0 = off)")
     parser.add_argument("--save-nbest", action="store_true")
     parser.add_argument("--device", default=None)
     parser.add_argument("--precision", default="auto")
@@ -63,6 +72,7 @@ def main() -> int:
             args.out, args.model, args.test_sets, split=args.split, max_samples=args.max_samples,
             num_beams=args.num_beams, n_best=args.n_best, max_new_tokens=args.max_new_tokens, lm=args.lm,
             lm_weight=args.lm_weight, word_bonus=args.word_bonus, seed=args.seed,
+            compression_ratio_threshold=loop_threshold(args.num_beams, args.compression_ratio_threshold),
         )
         if done is not None:
             logger.info("%s already holds this evaluation of %s; skipping (--overwrite redoes it)", args.out,
@@ -75,7 +85,7 @@ def main() -> int:
         split=args.split, max_samples=args.max_samples, batch_size=args.batch_size, num_beams=args.num_beams,
         n_best=args.n_best, max_new_tokens=args.max_new_tokens, lm_path=args.lm, lm_weight=args.lm_weight,
         word_bonus=args.word_bonus, device=args.device, precision=args.precision, num_workers=args.num_workers,
-        save_nbest=args.save_nbest, seed=args.seed,
+        save_nbest=args.save_nbest, seed=args.seed, compression_ratio_threshold=args.compression_ratio_threshold,
     )
     return 0
 

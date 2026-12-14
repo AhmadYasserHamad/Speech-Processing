@@ -1,0 +1,32 @@
+{
+  "results": [
+    {
+      "model": "/kaggle/working/runs/e1_msa/best",
+      "parameters_m": 241.734912,
+      "precision": "fp16",
+      "device": "cuda",
+      "utterances": 200,
+      "audio_seconds": 891.06,
+      "latency_s_per_utt_bs1": 0.2636640310287476,
+      "throughput_s_per_utt": 0.07059376358985901,
+      "rtf_bs1": 0.05917986017299566,
+      "peak_gpu_gb": 2.11247104
+    },
+    {
+      "model": "openai/whisper-large-v3",
+      "parameters_m": 1543.49056,
+      "precision": "fp16",
+      "device": "cuda",
+      "utterances": 200,
+      "audio_seconds": 891.06,
+      "latency_s_per_utt_bs1": 0.8017551219463348,
+      "throughput_s_per_utt": 0.3327477979660034,
+      "rtf_bs1": 0.17995536146754088,
+      "peak_gpu_gb": 10.686386176
+    }
+  ],
+  "paper_reference_s_per_utt": {
+    "whisper-small": 0.12,
+    "whisper-large-v3": 0.29
+  }
+}

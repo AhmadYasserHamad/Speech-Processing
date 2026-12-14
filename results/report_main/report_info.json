@@ -1,0 +1,9 @@
+{
+  "runs": [
+    "results/e0_paper_pooled",
+    "results/e1_msa",
+    "results/e2_pooled"
+  ],
+  "primary": "e2_pooled",
+  "level": "light"
+}

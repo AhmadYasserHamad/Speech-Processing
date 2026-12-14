@@ -4,8 +4,8 @@ import pytest
 
 from arabic_asr.evaluation import error_analysis as ea
 from arabic_asr.evaluation.metrics import corpus_scores, score_all_levels, word_alignment, word_edit_counts
-from arabic_asr.evaluation.report import build_report, format_p, load_run
-from arabic_asr.evaluation.runner import finished_evaluation
+from arabic_asr.evaluation.report import build_report, format_p, is_loop, load_run, paired_comparison
+from arabic_asr.evaluation.runner import finished_evaluation, loop_threshold
 from arabic_asr.evaluation.statistics import bootstrap_ci, holm_bonferroni, paired_bootstrap
 from arabic_asr.utils import write_json
 
@@ -69,10 +69,28 @@ def test_report_builds_tables_and_figures(tmp_path):
     report = build_report([a, b], tmp_path / "report", primary="ours", compare=["baseline", "ours"])
     text = report.read_text(encoding="utf-8")
     assert "Paired comparison" in text and "orthography" in text
+    assert "fewer_errors_ours" in text and "wer_no_loops_baseline" in text
     assert (tmp_path / "report" / "figures" / "wer_by_model_light.png").exists()
     assert (tmp_path / "report" / "tables" / "slice_gender.csv").exists()
     ortho = pd.read_csv(tmp_path / "report" / "tables" / "orthographic_share.csv")
     assert (ortho["wer_raw"] >= ortho["wer_light"]).all() and (ortho["wer_light"] >= ortho["wer_strict"]).all()
+
+
+def test_paired_comparison_separates_loops():
+    # b is right on 9 of 10 utterances but loops once; the loop alone makes its corpus WER worse than a's.
+    ref = "ذهبت إلى المدرسة صباحا"
+    loop = "ذهبت إلى " + " ".join(["المدرسة صباحا"] * 40)
+    base = {"id": [f"u{i}" for i in range(10)], "test_set": "x", "ref": ref}
+    hyps_a = ["ذهبت إلى البيت صباحا"] * 10  # one substitution each
+    hyps_b = [ref] * 9 + [loop]
+    run_a = {"name": "a", "predictions": ea.add_level_columns(pd.DataFrame({**base, "hyp": hyps_a}))}
+    run_b = {"name": "b", "predictions": ea.add_level_columns(pd.DataFrame({**base, "hyp": hyps_b}))}
+    row = paired_comparison(run_a, run_b).iloc[0]
+    assert row["wer_a"] == pytest.approx(25.0) and row["wer_b"] > 100
+    assert (row["fewer_errors_a"], row["fewer_errors_b"]) == (1, 9)
+    assert (row["loops_a"], row["loops_b"]) == (0, 1)
+    assert row["wer_no_loops_a"] == pytest.approx(25.0) and row["wer_no_loops_b"] == 0
+    assert is_loop(pd.Series([loop, ref, ""])).tolist() == [True, False, False]
 
 
 def test_hallucination_flags():
@@ -105,6 +123,16 @@ def test_finished_evaluation_is_recognised(tmp_path):
     assert finished_evaluation(local, str(best), ["msa"], **greedy) is not None
     write_json({"experiment": "e1_msa", "step": 4000}, best / "training_info.json")
     assert finished_evaluation(local, str(best), ["msa"], **greedy) is None
+
+    # Beam search written before the loop guard is redone; greedy results stay reusable.
+    beam = {**greedy, "num_beams": 5}
+    old_beam = tmp_path / "beam"
+    write_json({"model": "openai/whisper-small", "settings": beam, "results": {"msa": {}}}, old_beam / "summary.json")
+    guarded = {**beam, "compression_ratio_threshold": loop_threshold(5)}
+    assert loop_threshold(5) == 2.4 and loop_threshold(1) is None and loop_threshold(5, 0) is None
+    assert finished_evaluation(old_beam, "openai/whisper-small", ["msa"], **guarded) is None
+    assert finished_evaluation(hub, "openai/whisper-small", ["msa"],
+                               **{**greedy, "compression_ratio_threshold": loop_threshold(1)}) is not None
 
 
 def test_truncation_comes_from_token_counts(tmp_path):

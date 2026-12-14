@@ -45,10 +45,10 @@ again; `RESTORE_FROM = "auto"` in the settings cell finds it. The restore cell c
 | 7. E0b paper's pooled model | `evaluate.py --model otozz/whisper-small-finetune_all_seed42` | `results/e0_paper_pooled` | 1.2 h (measured) |
 | 8. E2 train | `train.py --config configs/e2_pooled.yaml` | `runs/e2_pooled/best` | 3.1 h (measured, 8,000 steps) |
 | 9. E2 evaluate | `evaluate.py --model $ASR_RUNS/e2_pooled/best` | `results/e2_pooled` | 1.1 h (measured) |
-| 10. LM | `train_lm.py`, `tune_lm.py`, `evaluate.py --num-beams 5 --lm ...` (subset) | `lm/`, `results/e2_beam_lm` | 1 h |
-| 11. Speed | `benchmark_speed.py --models $ASR_RUNS/e1_msa/best openai/whisper-large-v3` | `results/speed_benchmark.json` | 20 min |
+| 10. LM | `train_lm.py`, `tune_lm.py`, `evaluate.py --num-beams 5 --lm ...` (subset) | `lm/`, `results/e2_beam5`, `results/e2_beam5_lm` (version 3, before the loop guard: `results/e2_beam5_plain`) | LM 20 s, tuning 4 min, each 5-beam evaluation (500 utterances per test set) 38 min (measured, before the loop guard) |
+| 11. Speed | `benchmark_speed.py --models $ASR_RUNS/e1_msa/best openai/whisper-large-v3` | `results/speed_benchmark.json` | 6 min (measured) |
 | 12. Report | `analyze.py results/e0_* results/e1_msa results/e2_pooled ...` | `reports/main/report.md` + figures | 2 min |
-| 13. (optional) E3 | `train.py --config configs/e3_egyptian.yaml`, then evaluate | `runs/e3_egyptian` | 3 h + 1 h |
+| 13. (optional) E3 | `train.py --config configs/e3_egyptian.yaml`, then evaluate | `runs/e3_egyptian` | 2.2 h (stopped early at 4,750 steps) + 1.3 h (measured) |
 
 \* Rows marked measured are from the Kaggle T4 runs (fp16 unless noted); the rest are estimates. Check the real speed in the first `train.log` lines
 (`samples/s`) and adjust.

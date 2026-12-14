@@ -1,0 +1,297 @@
+{
+  "model": "/kaggle/working/runs/e1_msa/best",
+  "name": "e1_msa",
+  "checkpoint": {
+    "experiment": "e1_msa",
+    "step": 5000
+  },
+  "settings": {
+    "split": "test",
+    "max_samples": null,
+    "batch_size": 16,
+    "num_beams": 1,
+    "n_best": 1,
+    "max_new_tokens": 225,
+    "lm": null,
+    "lm_weight": 0.0,
+    "word_bonus": 0.0,
+    "seed": 0,
+    "precision": "fp16",
+    "device": "cuda"
+  },
+  "timing": {
+    "msa": {
+      "utterances": 10478,
+      "audio_hours": 12.654,
+      "seconds": 992.8,
+      "seconds_per_utterance": 0.09475469181933097,
+      "real_time_factor": 0.02179458675927803
+    },
+    "egyptian": {
+      "utterances": 4433,
+      "audio_hours": 4.096,
+      "seconds": 548.7,
+      "seconds_per_utterance": 0.12377357692662572,
+      "real_time_factor": 0.03721343391749332
+    },
+    "gulf": {
+      "utterances": 5408,
+      "audio_hours": 3.812,
+      "seconds": 667.8,
+      "seconds_per_utterance": 0.12348367798434207,
+      "real_time_factor": 0.04865866063589434
+    },
+    "iraqi": {
+      "utterances": 3142,
+      "audio_hours": 2.633,
+      "seconds": 340.7,
+      "seconds_per_utterance": 0.10844404867391993,
+      "real_time_factor": 0.03595086998345128
+    },
+    "levantine": {
+      "utterances": 3562,
+      "audio_hours": 3.778,
+      "seconds": 399.1,
+      "seconds_per_utterance": 0.11203571593473628,
+      "real_time_factor": 0.0293409263137118
+    },
+    "maghrebi": {
+      "utterances": 4172,
+      "audio_hours": 3.522,
+      "seconds": 496.4,
+      "seconds_per_utterance": 0.11898068956537877,
+      "real_time_factor": 0.03914955895428915
+    }
+  },
+  "results": {
+    "msa": {
+      "raw": {
+        "wer": 46.2965005146302,
+        "wer_ci_low": 45.587765306468405,
+        "wer_ci_high": 47.030150337798425,
+        "cer": 18.224015140196226,
+        "sub_pct": 41.745699161887956,
+        "del_pct": 3.4664019997059254,
+        "ins_pct": 1.0843993530363183,
+        "ref_words": 54408,
+        "n_utterances": 10478,
+        "n_empty_refs": 0
+      },
+      "light": {
+        "wer": 22.38993710691824,
+        "wer_ci_low": 21.87069331789466,
+        "wer_ci_high": 22.88204846190654,
+        "cer": 6.825488293097173,
+        "sub_pct": 19.808504646578427,
+        "del_pct": 1.4343377452360837,
+        "ins_pct": 1.1470947151037267,
+        "ref_words": 53265,
+        "n_utterances": 10478,
+        "n_empty_refs": 0
+      },
+      "strict": {
+        "wer": 21.26349385149723,
+        "wer_ci_low": 20.748954484190957,
+        "wer_ci_high": 21.745506350076802,
+        "cer": 6.43235169234502,
+        "sub_pct": 18.682061391157422,
+        "del_pct": 1.4343377452360837,
+        "ins_pct": 1.1470947151037267,
+        "ref_words": 53265,
+        "n_utterances": 10478,
+        "n_empty_refs": 0
+      }
+    },
+    "egyptian": {
+      "raw": {
+        "wer": 85.0538584945814,
+        "wer_ci_low": 83.17112678758303,
+        "wer_ci_high": 87.33163536049378,
+        "cer": 46.917145926815394,
+        "sub_pct": 60.42628425498478,
+        "del_pct": 16.543888943456764,
+        "ins_pct": 8.083685296139869,
+        "ref_words": 30543,
+        "n_utterances": 4433,
+        "n_empty_refs": 0
+      },
+      "light": {
+        "wer": 82.86977886977887,
+        "wer_ci_low": 80.96905039780235,
+        "wer_ci_high": 85.14849893030363,
+        "cer": 45.76055254121101,
+        "sub_pct": 58.75511875511876,
+        "del_pct": 16.271908271908273,
+        "ins_pct": 7.842751842751842,
+        "ref_words": 30525,
+        "n_utterances": 4429,
+        "n_empty_refs": 4
+      },
+      "strict": {
+        "wer": 79.56101556101557,
+        "wer_ci_low": 77.63081302642406,
+        "wer_ci_high": 81.9312771291554,
+        "cer": 43.90581448739257,
+        "sub_pct": 55.28910728910729,
+        "del_pct": 16.35053235053235,
+        "ins_pct": 7.921375921375922,
+        "ref_words": 30525,
+        "n_utterances": 4429,
+        "n_empty_refs": 4
+      }
+    },
+    "gulf": {
+      "raw": {
+        "wer": 91.69909208819715,
+        "wer_ci_low": 88.86125233127562,
+        "wer_ci_high": 94.91358561530295,
+        "cer": 55.3059250591073,
+        "sub_pct": 60.00555864369094,
+        "del_pct": 19.127910567599283,
+        "ins_pct": 12.565622876906923,
+        "ref_words": 32382,
+        "n_utterances": 5408,
+        "n_empty_refs": 0
+      },
+      "light": {
+        "wer": 88.69635176532475,
+        "wer_ci_low": 85.9241830634456,
+        "wer_ci_high": 92.03270470807809,
+        "cer": 53.88940666720159,
+        "sub_pct": 57.72194201194418,
+        "del_pct": 18.7362688368351,
+        "ins_pct": 12.238140916545472,
+        "ref_words": 32317,
+        "n_utterances": 5393,
+        "n_empty_refs": 15
+      },
+      "strict": {
+        "wer": 86.9542346133614,
+        "wer_ci_low": 84.09244673038732,
+        "wer_ci_high": 90.31583852474101,
+        "cer": 52.429683304838385,
+        "sub_pct": 55.89937184763437,
+        "del_pct": 18.776495343008325,
+        "ins_pct": 12.278367422718693,
+        "ref_words": 32317,
+        "n_utterances": 5393,
+        "n_empty_refs": 15
+      }
+    },
+    "iraqi": {
+      "raw": {
+        "wer": 94.15528766497172,
+        "wer_ci_low": 92.44531191104957,
+        "wer_ci_high": 96.15416108148887,
+        "cer": 55.06325130593493,
+        "sub_pct": 69.25098554533508,
+        "del_pct": 11.369479517796949,
+        "ins_pct": 13.534822601839684,
+        "ref_words": 17503,
+        "n_utterances": 3142,
+        "n_empty_refs": 0
+      },
+      "light": {
+        "wer": 91.13258247098508,
+        "wer_ci_low": 89.38597802837667,
+        "wer_ci_high": 93.20251763491427,
+        "cer": 53.71559334533544,
+        "sub_pct": 66.394145560574,
+        "del_pct": 11.25150077182551,
+        "ins_pct": 13.486936138585559,
+        "ref_words": 17491,
+        "n_utterances": 3142,
+        "n_empty_refs": 0
+      },
+      "strict": {
+        "wer": 88.44548625007147,
+        "wer_ci_low": 86.57851688850272,
+        "wer_ci_high": 90.59531422892982,
+        "cer": 51.97601023794547,
+        "sub_pct": 63.615573723629296,
+        "del_pct": 11.29723857984106,
+        "ins_pct": 13.53267394660111,
+        "ref_words": 17491,
+        "n_utterances": 3142,
+        "n_empty_refs": 0
+      }
+    },
+    "levantine": {
+      "raw": {
+        "wer": 82.05406382786367,
+        "wer_ci_low": 79.58638416349086,
+        "wer_ci_high": 85.12770883845288,
+        "cer": 49.66902067557219,
+        "sub_pct": 55.27529156495796,
+        "del_pct": 15.636018443178736,
+        "ins_pct": 11.142753819726968,
+        "ref_words": 22122,
+        "n_utterances": 3562,
+        "n_empty_refs": 0
+      },
+      "light": {
+        "wer": 77.3673135375263,
+        "wer_ci_low": 74.70360081714547,
+        "wer_ci_high": 80.6265849010997,
+        "cer": 47.2478199873463,
+        "sub_pct": 50.58218377367314,
+        "del_pct": 14.664484451718494,
+        "ins_pct": 12.120645312134673,
+        "ref_words": 21385,
+        "n_utterances": 3519,
+        "n_empty_refs": 43
+      },
+      "strict": {
+        "wer": 76.2450315641805,
+        "wer_ci_low": 73.55183555592959,
+        "wer_ci_high": 79.40688994113614,
+        "cer": 46.05488772132515,
+        "sub_pct": 49.40378770166004,
+        "del_pct": 14.692541501052139,
+        "ins_pct": 12.148702361468319,
+        "ref_words": 21385,
+        "n_utterances": 3519,
+        "n_empty_refs": 43
+      }
+    },
+    "maghrebi": {
+      "raw": {
+        "wer": 95.2889041862066,
+        "wer_ci_low": 92.01282294066387,
+        "wer_ci_high": 98.93236499498606,
+        "cer": 58.40629611411707,
+        "sub_pct": 66.01987695220066,
+        "del_pct": 17.14064449511681,
+        "ins_pct": 12.128382738889128,
+        "ref_words": 23243,
+        "n_utterances": 4172,
+        "n_empty_refs": 0
+      },
+      "light": {
+        "wer": 91.9145821673053,
+        "wer_ci_low": 89.30192402462133,
+        "wer_ci_high": 95.52117897902909,
+        "cer": 56.65807994073475,
+        "sub_pct": 63.91268782020924,
+        "del_pct": 17.12231454772463,
+        "ins_pct": 10.879579799371422,
+        "ref_words": 23227,
+        "n_utterances": 4163,
+        "n_empty_refs": 9
+      },
+      "strict": {
+        "wer": 91.15684332888449,
+        "wer_ci_low": 88.48119145315368,
+        "wer_ci_high": 94.794180502436,
+        "cer": 55.63019833653231,
+        "sub_pct": 63.12050630731476,
+        "del_pct": 17.139535884961468,
+        "ins_pct": 10.896801136608257,
+        "ref_words": 23227,
+        "n_utterances": 4163,
+        "n_empty_refs": 9
+      }
+    }
+  },
+  "paper_reference_raw": {}
+}

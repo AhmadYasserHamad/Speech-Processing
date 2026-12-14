@@ -9,6 +9,11 @@ OpenAI's):
   request by running one full beam search per requested hypothesis on copies of the input,
   so all n "alternatives" are the same 1-best (and the GPU load is n times larger: this ran
   out of memory on Kaggle's T4);
+* a loop guard for beam search: hypotheses whose text is repetitive (gzip compression ratio
+  above 2.4, the threshold of OpenAI's Whisper decoder) are dropped from the n-best list, and
+  an input whose beams all loop is decoded greedily instead. Beam search ranks by mean token
+  log-probability, and a repeated phrase becomes more probable with every repetition, so on
+  dialect audio plain beam search often picked a loop that ran to ``max_new_tokens``;
 * a confidence score per hypothesis: exp(mean token log-probability), obtained by
   re-scoring the decoded tokens with one teacher-forced pass (version-independent and
   exact, unlike reading scores back out of ``generate``);
@@ -35,6 +40,7 @@ from transformers.modeling_outputs import BaseModelOutput
 from arabic_asr.data.audio import TARGET_SR, load_audio, prepare_waveform
 from arabic_asr.data.features import LogMelExtractor
 from arabic_asr.data.prepare import load_tokenizer
+from arabic_asr.evaluation.metrics import COMPRESSION_RATIO_THRESHOLD, compression_ratio
 from arabic_asr.inference.rescoring import rescore
 from arabic_asr.model.hub import load_feature_extractor
 from arabic_asr.model.whisper_model import configure_generation, special_token_ids
@@ -53,6 +59,7 @@ class Hypothesis:
     lm_logprob: Optional[float] = None
     score: Optional[float] = None
     finished: bool = True             # False if generation hit max_new_tokens
+    fallback: bool = False            # greedy result used because every beam looped
 
     @property
     def avg_logprob(self) -> float:
@@ -62,9 +69,13 @@ class Hypothesis:
     def confidence(self) -> float:
         return float(math.exp(self.avg_logprob))
 
+    @property
+    def compression_ratio(self) -> float:
+        return compression_ratio(self.text)
+
     def to_dict(self) -> dict:
         d = asdict(self)
-        d.update(avg_logprob=self.avg_logprob, confidence=self.confidence)
+        d.update(avg_logprob=self.avg_logprob, confidence=self.confidence, compression_ratio=self.compression_ratio)
         return d
 
 
@@ -147,6 +158,7 @@ class Transcriber:
         lm_weight: float = 0.0,
         word_bonus: float = 0.0,
         base_model: str = "openai/whisper-small",
+        compression_ratio_threshold: Optional[float] = COMPRESSION_RATIO_THRESHOLD,
     ):
         self.device = get_device(device)
         self.precision = resolve_precision(precision, self.device)
@@ -170,6 +182,9 @@ class Transcriber:
         self.batch_size = batch_size
         self.compute_scores = compute_scores or lm is not None
         self.lm, self.lm_weight, self.word_bonus = lm, lm_weight, word_bonus
+        # Beam search only; greedy decoding stays exactly as in the paper's evaluation.
+        self.loop_threshold = (compression_ratio_threshold
+                               if self.num_beams > 1 and compression_ratio_threshold else None)
         self.model_name = str(model_name_or_path)
 
     @staticmethod
@@ -224,19 +239,45 @@ class Transcriber:
         return results
 
     @torch.inference_mode()
-    def _generate(self, feats: torch.Tensor) -> torch.Tensor:
+    def _generate(self, feats: torch.Tensor, num_beams: int, n_best: int) -> torch.Tensor:
         """Token sequences, ``n_best`` per input (best first, grouped by input)."""
         with autocast_context(self.precision, self.device):
-            if self.num_beams == 1:
+            if num_beams == 1:
                 # Greedy: Whisper's own generate, as in the paper's evaluation.
                 generated = self.model.generate(input_features=feats, language=self.language, task=self.task,
                                                 num_beams=1, max_new_tokens=self.max_new_tokens, use_cache=True)
             else:
                 prompt = torch.tensor([self.prompt] * feats.shape[0], dtype=torch.long, device=feats.device)
                 generated = GenerationMixin.generate(
-                    self.model, input_features=feats, decoder_input_ids=prompt, num_beams=self.num_beams,
-                    num_return_sequences=self.n_best, max_new_tokens=self.max_new_tokens, use_cache=True)
+                    self.model, input_features=feats, decoder_input_ids=prompt, num_beams=num_beams,
+                    num_return_sequences=n_best, max_new_tokens=self.max_new_tokens, use_cache=True)
         return generated.sequences if hasattr(generated, "sequences") else generated
+
+    def _hypotheses(self, feats: torch.Tensor, encoder_states: Optional[torch.Tensor], num_beams: int,
+                    n_best: int) -> List[List[Hypothesis]]:
+        """Decode and score: ``n_best`` hypotheses per input, in the decoder's order."""
+        parsed = [self._content(seq.tolist()) for seq in self._generate(feats, num_beams, n_best).cpu()]
+        texts = self.tokenizer.batch_decode([c for c, _ in parsed], skip_special_tokens=True)
+        scores = [(0.0, 0)] * len(parsed)
+        if encoder_states is not None:
+            scores = self._score(encoder_states, [c for c, _ in parsed], n_best)
+        return [[Hypothesis(text=texts[i].strip(), am_logprob=scores[i][0], n_tokens=scores[i][1],
+                            finished=parsed[i][1])
+                 for i in range(b * n_best, (b + 1) * n_best)]
+                for b in range(feats.shape[0])]
+
+    def _drop_loops(self, feats: torch.Tensor, encoder_states: Optional[torch.Tensor],
+                    nbest: List[List[Hypothesis]]) -> List[List[Hypothesis]]:
+        """Remove looping hypotheses; decode greedily the inputs left with none."""
+        kept = [[h for h in hyps if h.compression_ratio <= self.loop_threshold] for hyps in nbest]
+        redo = [b for b, hyps in enumerate(kept) if not hyps]
+        if redo:
+            index = torch.tensor(redo, device=feats.device)
+            states = encoder_states[index] if encoder_states is not None else None
+            for b, hyps in zip(redo, self._hypotheses(feats[index], states, num_beams=1, n_best=1)):
+                hyps[0].fallback = True
+                kept[b] = hyps  # kept even if greedy loops too: it is the paper's decoding
+        return kept
 
     @torch.inference_mode()
     def decode_features(self, features: torch.Tensor) -> List[List[Hypothesis]]:
@@ -246,25 +287,15 @@ class Transcriber:
             return [h for start in range(0, features.shape[0], step)
                     for h in self.decode_features(features[start : start + step])]
         feats = features.to(self.device)
-        per_input = self.n_best
-        sequences = self._generate(feats)
-        parsed = [self._content(seq.tolist()) for seq in sequences.cpu()]
-        texts = self.tokenizer.batch_decode([c for c, _ in parsed], skip_special_tokens=True)
-        scores = [(0.0, 0)] * len(parsed)
+        encoder_states = None
         if self.compute_scores:
             with autocast_context(self.precision, self.device):
                 encoder_states = self.model.model.encoder(feats).last_hidden_state
-            scores = self._score(encoder_states, [c for c, _ in parsed], per_input)
-        out: List[List[Hypothesis]] = []
-        for b in range(feats.shape[0]):
-            hyps = []
-            for k in range(per_input):
-                i = b * per_input + k
-                hyps.append(Hypothesis(text=texts[i].strip(), am_logprob=scores[i][0], n_tokens=scores[i][1],
-                                       finished=parsed[i][1]))
-            if self.lm is not None:
-                hyps = rescore(hyps, self.lm, self.lm_weight, self.word_bonus)
-            out.append(hyps)
+        out = self._hypotheses(feats, encoder_states, self.num_beams, self.n_best)
+        if self.loop_threshold:
+            out = self._drop_loops(feats, encoder_states, out)
+        if self.lm is not None:
+            out = [rescore(hyps, self.lm, self.lm_weight, self.word_bonus) for hyps in out]
         return out
 
     # ------------------------------------------------------------------ public API
