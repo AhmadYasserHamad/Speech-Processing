@@ -222,6 +222,17 @@ Bins with fewer than 20 utterances are left out of the figure.
 | levantine | 3519 | 70 | 82.53 | 12.53 | 8.258 | 17.31 | < 0.002 | < 0.001 | < 0.001 |
 | maghrebi | 4163 | 91.79 | 101.8 | 9.997 | 3.685 | 15.47 | 0.002 | < 0.001 | < 0.001 |
 
+The bootstrap tests corpus WER, which a few long looping outputs can dominate; Wilcoxon tests which model has fewer errors utterance by utterance. `fewer_errors_*`: utterances where that model has fewer errors (the rest are ties). `loops_*`: outputs with a gzip compression ratio above 2.4. `wer_no_loops_*`: WER without the utterances where either model loops.
+
+| test_set | n_utterances | fewer_errors_e2_pooled | fewer_errors_e3_egyptian | loops_e2_pooled | loops_e3_egyptian | wer_no_loops_e2_pooled | wer_no_loops_e3_egyptian |
+|---|---|---|---|---|---|---|---|
+| msa | 10478 | 2274 | 1432 | 3 | 3 | 22.85 | 25.09 |
+| egyptian | 4429 | 896 | 1404 | 59 | 75 | 65.66 | 62.36 |
+| gulf | 5393 | 2380 | 739 | 124 | 160 | 68.06 | 79.65 |
+| iraqi | 3142 | 1568 | 348 | 26 | 37 | 74.41 | 89.08 |
+| levantine | 3519 | 1479 | 519 | 38 | 60 | 63.58 | 72.65 |
+| maghrebi | 4163 | 1659 | 556 | 87 | 105 | 77.62 | 87.31 |
+
 ## 11. Decoding time (batch evaluation, includes data loading)
 
 | model | test_set | utterances | audio_hours | seconds | seconds_per_utterance | real_time_factor |

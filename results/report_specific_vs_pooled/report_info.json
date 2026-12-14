@@ -1,7 +1,7 @@
 {
   "runs": [
-    "/kaggle/working/results/e2_pooled",
-    "/kaggle/working/results/e3_egyptian"
+    "results/e2_pooled",
+    "results/e3_egyptian"
   ],
   "primary": "e3_egyptian",
   "level": "light"
