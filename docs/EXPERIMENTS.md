@@ -87,7 +87,10 @@ differs and must be fixed before spending GPU hours.
 ## Deliverables checklist
 
 * Code: this repository.
-* Trained weights: `runs/*/best` on Drive; push E2 (and E1) with `scripts/push_to_hub.py`.
+* Trained weights: E2 and E1 on the Hugging Face Hub (private for now),
+  `AhmedYasserHamad/whisper-small-ar-dialects` and `AhmedYasserHamad/whisper-small-ar-msa`,
+  uploaded with `scripts/push_to_hub.py`. Every checkpoint, E3 included, is in `runs/*/best`
+  in the Kaggle notebook's output.
 * Results: `results/*/summary.json` and `summary.csv` (small, committed);
   `predictions.csv.gz` per run.
 * Report figures and tables: `reports/main/`.

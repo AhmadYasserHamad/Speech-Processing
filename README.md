@@ -62,6 +62,25 @@ ASR_CACHE=cache ASR_RUNS=runs .venv/bin/python scripts/prepare_data.py --sources
 ASR_CACHE=cache ASR_RUNS=runs .venv/bin/python scripts/train.py --config configs/smoke_cpu.yaml
 ```
 
+## Trained models
+
+E2 and E1 are on the Hugging Face Hub (E3 is not uploaded). Each repository holds the
+weights, tokenizer, feature extractor, `training_info.json` and a model card.
+
+| Hub id | Experiment | Fine-tuned from | Training data | Light WER (greedy, full test sets) |
+|---|---|---|---|---|
+| [AhmedYasserHamad/whisper-small-ar-dialects](https://huggingface.co/AhmedYasserHamad/whisper-small-ar-dialects) | E2, main and demo model | E1 | 5 MASC dialects pooled + 15% MSA replay | MSA 23.22, Egyptian 73.20, Gulf 83.48, Iraqi 79.56, Levantine 70.00, Maghrebi 91.79 |
+| [AhmedYasserHamad/whisper-small-ar-msa](https://huggingface.co/AhmedYasserHamad/whisper-small-ar-msa) | E1 | `openai/whisper-small` | Common Voice 16.1 MSA | MSA 22.39 |
+
+Both models write light-normalised Arabic (no diacritics or punctuation). The repositories
+are private for now, so the links open only for their owner. To load them, log in with a
+token that can read them (`huggingface-cli login`, or set `HF_TOKEN`). `transcribe.py` and
+`evaluate.py` take the Hub id in place of a checkpoint directory:
+
+```bash
+python scripts/transcribe.py --model AhmedYasserHamad/whisper-small-ar-dialects my_recording.wav --num-beams 5 --n-best 3
+```
+
 ## Pipeline
 
 ```mermaid
