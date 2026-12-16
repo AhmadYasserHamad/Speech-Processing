@@ -205,28 +205,49 @@ columns are the mean of three seeds, raw level [1]:
 
 whisper-small is 3.0x faster than large-v3 at batch 1 and 4.7x at batch 16 (paper: 2.4x).
 
-**Beam search and LM rescoring** (E2, 500 random utterances per test set, light WER; plain
-5-beam run from Kaggle version 3 in `results/e2_beam5_plain`):
+**Beam search and LM rescoring** (E2, the same 500 random utterances per test set in every
+row, light WER; plain beam search from Kaggle version 3 in `results/e2_beam5_plain`, the rest
+from version 4):
 
 | | MSA | Egyptian | Gulf | Iraqi | Levantine | Maghrebi |
 |---|---|---|---|---|---|---|
-| Greedy, same utterances | 25.97 | 77.34 | 85.03 | 91.60 | 70.01 | 95.19 |
+| Greedy (the paper's decoding) | 25.97 | 77.34 | 85.03 | 91.60 | 70.01 | 95.19 |
 | Plain 5-beam search | 20.23 | 92.01 | 123.49 | 114.86 | 75.12 | 132.27 |
-| Looping outputs of 500: beam / greedy | 1 / 1 | 26 / 8 | 45 / 14 | 20 / 7 | 15 / 6 | 32 / 10 |
-| Beam, looping outputs replaced by greedy | 24.66 | 75.49 | 82.63 | 90.97 | 61.62 | 92.62 |
+| 5-beam search with the loop guard | 24.66 | 75.49 | 82.63 | 91.01 | 64.01 | 92.77 |
+| ... plus 3-gram LM rescoring | **23.48** | **74.96** | **81.58** | **88.18** | **62.47** | **90.65** |
+| Looping outputs: plain beam / greedy | 1 / 1 | 26 / 8 | 45 / 14 | 20 / 7 | 15 / 6 | 32 / 10 |
+| Utterances where all 5 beams loop | 1 | 26 | 45 | 20 | 15 | 30 |
 
 * Beam search ranks hypotheses by mean token log-probability, and a repeated phrase grows more
-  probable with each repetition, so on uncertain dialect audio a looping beam can win. Beam
-  search loops about three times as often as greedy decoding; 135 of its 139 looping outputs
-  run to the 225-token limit, and they hold 20-50% of its dialect word errors.
-* The transcriber now drops hypotheses with a gzip compression ratio above 2.4. Only 19 of the
-  31,195 test references (laughter, chants) are that repetitive. Replacing the looping beam
-  outputs with the greedy ones makes beam search better than greedy on every test set (last
-  row). On MSA it costs 4.4 points against plain beam search, all from one laughing clip: beam
-  search writes the laughter as one long word, greedy decoding as "ها" 113 times.
-* The guarded beam search and LM rescoring (Kaggle version 4) keep all five beams, so a looping
-  best beam is replaced by the next beam before falling back to greedy. On the unguarded n-best
-  lists, LM rescoring lowered validation WER from 90.1 to 86.8 (`results/lm_tuning_plain.json`).
+  probable with each repetition, so on uncertain dialect audio a looping beam can win. Plain
+  beam search loops about three times as often as greedy decoding; 135 of its 139 looping
+  outputs run to the 225-token limit, and they hold 20-50% of its dialect word errors.
+* The loop guard drops hypotheses with a gzip compression ratio above 2.4 (only 19 of the
+  31,195 test references, mostly laughter and chants, are that repetitive) and decodes an
+  utterance greedily when all five beams loop. When the best beam loops, the others nearly
+  always loop too: only 2 of 139 utterances (both Maghrebi) were saved by another beam. Every
+  other output is identical to plain beam search's.
+* With the guard, beam search beats greedy decoding on every test set, by 0.6 (Iraqi) to 6.0
+  (Levantine) points; the gain is significant on MSA, Egyptian, Gulf and Maghrebi (paired
+  bootstrap p <= 0.006). On MSA it is 4.4 points behind plain beam search, all from one
+  laughing clip that every beam loops on: beam search writes the laughter as one long word,
+  while the greedy fallback writes "ها" 113 times.
+* The greedy fallback is imperfect: 40 of the 137 fallback outputs loop as well. Greedy
+  decoding at fp16 also depends on the batch: one Levantine clip loops when decoded alone as a
+  fallback but not in its usual batch of 16, which costs 2.4 points there. OpenAI's Whisper
+  decoder retries looping outputs with temperature sampling; we have not implemented that.
+* LM rescoring of the five beams (weight 0.2, no word bonus, tuned on 300 validation
+  utterances: 63.5 to 61.6 WER) improves every test set by another 0.5-2.8 points. The gain
+  is significant on MSA, Iraqi, Levantine and Maghrebi (bootstrap p <= 0.006, Holm-corrected
+  Wilcoxon p <= 0.008), on Gulf by the bootstrap only (p = 0.02), and not on Egyptian
+  (p = 0.25). Full report: [results/report_lm/report.md](results/report_lm/report.md).
+* Together, beam search and the LM are 2.4-7.5 points better than greedy decoding and have
+  fewer errors than it 2.0-3.7 times as often as the reverse on every test set (Wilcoxon
+  p < 0.001). The corpus-WER gain is significant everywhere except Levantine (p = 0.11), where
+  a few long greedy loops widen the interval. These comparisons with greedy decoding use the
+  same paired tests (`paired_comparison` in `evaluation/report.py`) on `results/e2_pooled`.
+* The cost is speed: 0.32-1.16 s per utterance against greedy's 0.10-0.17 (batch 16, T4),
+  3.4-7 times slower; LM rescoring adds no measurable time.
 
 ## Repository layout
 

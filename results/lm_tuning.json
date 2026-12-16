@@ -1,0 +1,191 @@
+{
+  "baseline_wer": 63.522355507088335,
+  "best": {
+    "lm_weight": 0.2,
+    "word_bonus": 0.0,
+    "wer": 61.61395856052344
+  },
+  "grid": [
+    {
+      "lm_weight": 0.0,
+      "word_bonus": 0.0,
+      "wer": 62.595419847328245
+    },
+    {
+      "lm_weight": 0.0,
+      "word_bonus": 0.5,
+      "wer": 63.24972737186478
+    },
+    {
+      "lm_weight": 0.0,
+      "word_bonus": 1.0,
+      "wer": 64.50381679389314
+    },
+    {
+      "lm_weight": 0.0,
+      "word_bonus": 1.5,
+      "wer": 65.26717557251908
+    },
+    {
+      "lm_weight": 0.0,
+      "word_bonus": 2.0,
+      "wer": 65.53980370774264
+    },
+    {
+      "lm_weight": 0.1,
+      "word_bonus": 0.0,
+      "wer": 61.77753544165758
+    },
+    {
+      "lm_weight": 0.1,
+      "word_bonus": 0.5,
+      "wer": 62.05016357688113
+    },
+    {
+      "lm_weight": 0.1,
+      "word_bonus": 1.0,
+      "wer": 62.48636859323882
+    },
+    {
+      "lm_weight": 0.1,
+      "word_bonus": 1.5,
+      "wer": 63.522355507088335
+    },
+    {
+      "lm_weight": 0.1,
+      "word_bonus": 2.0,
+      "wer": 64.23118865866958
+    },
+    {
+      "lm_weight": 0.2,
+      "word_bonus": 0.0,
+      "wer": 61.61395856052344
+    },
+    {
+      "lm_weight": 0.2,
+      "word_bonus": 0.5,
+      "wer": 62.05016357688113
+    },
+    {
+      "lm_weight": 0.2,
+      "word_bonus": 1.0,
+      "wer": 62.43184296619411
+    },
+    {
+      "lm_weight": 0.2,
+      "word_bonus": 1.5,
+      "wer": 62.48636859323882
+    },
+    {
+      "lm_weight": 0.2,
+      "word_bonus": 2.0,
+      "wer": 62.81352235550709
+    },
+    {
+      "lm_weight": 0.3,
+      "word_bonus": 0.0,
+      "wer": 61.94111232279171
+    },
+    {
+      "lm_weight": 0.3,
+      "word_bonus": 0.5,
+      "wer": 62.104689203925844
+    },
+    {
+      "lm_weight": 0.3,
+      "word_bonus": 1.0,
+      "wer": 61.99563794983642
+    },
+    {
+      "lm_weight": 0.3,
+      "word_bonus": 1.5,
+      "wer": 62.595419847328245
+    },
+    {
+      "lm_weight": 0.3,
+      "word_bonus": 2.0,
+      "wer": 62.649945474372956
+    },
+    {
+      "lm_weight": 0.5,
+      "word_bonus": 0.0,
+      "wer": 62.05016357688113
+    },
+    {
+      "lm_weight": 0.5,
+      "word_bonus": 0.5,
+      "wer": 62.05016357688113
+    },
+    {
+      "lm_weight": 0.5,
+      "word_bonus": 1.0,
+      "wer": 62.05016357688113
+    },
+    {
+      "lm_weight": 0.5,
+      "word_bonus": 1.5,
+      "wer": 62.104689203925844
+    },
+    {
+      "lm_weight": 0.5,
+      "word_bonus": 2.0,
+      "wer": 62.54089422028353
+    },
+    {
+      "lm_weight": 0.7,
+      "word_bonus": 0.0,
+      "wer": 62.104689203925844
+    },
+    {
+      "lm_weight": 0.7,
+      "word_bonus": 0.5,
+      "wer": 62.104689203925844
+    },
+    {
+      "lm_weight": 0.7,
+      "word_bonus": 1.0,
+      "wer": 62.104689203925844
+    },
+    {
+      "lm_weight": 0.7,
+      "word_bonus": 1.5,
+      "wer": 62.26826608505998
+    },
+    {
+      "lm_weight": 0.7,
+      "word_bonus": 2.0,
+      "wer": 62.159214830970555
+    },
+    {
+      "lm_weight": 1.0,
+      "word_bonus": 0.0,
+      "wer": 62.104689203925844
+    },
+    {
+      "lm_weight": 1.0,
+      "word_bonus": 0.5,
+      "wer": 61.94111232279171
+    },
+    {
+      "lm_weight": 1.0,
+      "word_bonus": 1.0,
+      "wer": 61.886586695747
+    },
+    {
+      "lm_weight": 1.0,
+      "word_bonus": 1.5,
+      "wer": 61.99563794983642
+    },
+    {
+      "lm_weight": 1.0,
+      "word_bonus": 2.0,
+      "wer": 62.104689203925844
+    }
+  ],
+  "model": "/kaggle/working/runs/e2_pooled/best",
+  "lm": "/kaggle/working/runs/lm/arabic_3gram.pkl.gz",
+  "num_beams": 5,
+  "n_utterances": 300,
+  "compression_ratio_threshold": 2.4,
+  "loop_fallbacks": 14
+}

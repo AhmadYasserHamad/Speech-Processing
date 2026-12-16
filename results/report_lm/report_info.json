@@ -1,0 +1,8 @@
+{
+  "runs": [
+    "/kaggle/working/results/e2_beam5",
+    "/kaggle/working/results/e2_beam5_lm"
+  ],
+  "primary": "e2_beam5_lm",
+  "level": "light"
+}
