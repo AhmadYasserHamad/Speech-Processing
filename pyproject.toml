@@ -28,7 +28,7 @@ dependencies = [
 dev = ["pytest>=7.4", "httpx>=0.24"]
 logging = ["tensorboard>=2.14"]
 # The demo web app (1C6): python scripts/demo.py
-demo = ["fastapi>=0.110", "uvicorn>=0.27", "python-multipart>=0.0.9", "imageio-ffmpeg>=0.5", "requests>=2.31"]
+demo = ["fastapi>=0.110", "uvicorn>=0.27", "websockets>=12", "python-multipart>=0.0.9", "imageio-ffmpeg>=0.5", "requests>=2.31"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

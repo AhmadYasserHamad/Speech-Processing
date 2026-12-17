@@ -15,12 +15,17 @@ per sentence.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
+# FFmpeg is started as a subprocess after the tokenizer has run; without this the
+# tokenizers library prints a fork warning for every upload.
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 from arabic_asr.demo.engine import Engine, default_models, parse_model_args  # noqa: E402
 from arabic_asr.utils import setup_logging  # noqa: E402
@@ -83,6 +88,10 @@ def main() -> int:
 
     app = create_app(engine, web_dir=REPO / "demo", results_dir=REPO / "results", work_dir=args.work_dir,
                      max_upload_mb=args.max_upload_mb, max_duration_min=args.max_minutes)
+    if not any(importlib.util.find_spec(lib) for lib in ("websockets", "wsproto")):
+        # uvicorn answers WebSocket requests with 404 when neither library is installed.
+        print('\n  Live mode is off: no WebSocket library. Run  pip install -e ".[demo]"  (or pip install websockets).',
+              file=sys.stderr)
     print(f"\n  دَوِّنْ is running at http://{'localhost' if args.host in ('127.0.0.1', '0.0.0.0') else args.host}:{args.port}\n")
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
     return 0

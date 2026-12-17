@@ -194,6 +194,11 @@ def test_api_pages_info_evaluate_export(client):
     res = client.post("/api/export/srt", json={"name": "clip.mp4", "segments": SEGMENTS})
     assert res.status_code == 200 and "clip.srt" in res.headers["content-disposition"]
     assert res.text.startswith("1\n00:00:00,100")
+    res = client.post("/api/export/json", json={"name": "clip.mp4", "segments": SEGMENTS,
+                                                "result": {"model": "e2", "waveform": [0.1]}})
+    assert res.status_code == 200 and "clip.json" in res.headers["content-disposition"]
+    body = res.json()
+    assert body["model"] == "e2" and "waveform" not in body and len(body["segments"]) == len(SEGMENTS)
     assert client.post("/api/export/doc", json={"segments": []}).status_code == 404
     assert client.get("/api/jobs/nope").status_code == 404
 
@@ -249,3 +254,34 @@ def test_live_session_streams_finals_and_makes_a_job(client):
     finals = [m["segment"] for m in messages if m["type"] == "final"]
     assert all(f["end"] > f["start"] for f in finals)
     assert client.get(f"/api/jobs/{messages[-1]['id']}").status_code == 200
+
+
+def test_live_websocket_over_a_real_server(client):
+    """The TestClient above skips the network; uvicorn needs a WebSocket library to accept
+    /ws/live at all (without one it answers 404 and Live mode cannot connect)."""
+    uvicorn = pytest.importorskip("uvicorn")
+    pytest.importorskip("websockets")
+    import socket
+    import threading
+    import time
+
+    from websockets.sync.client import connect
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(client.app, host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        for _ in range(100):
+            if server.started:
+                break
+            time.sleep(0.05)
+        with connect(f"ws://127.0.0.1:{port}/ws/live", open_timeout=10) as ws:
+            ws.send(json.dumps({"type": "start", "settings": {"beams": 1}, "interval": 0.5}))
+            assert json.loads(ws.recv(timeout=60))["type"] == "ready"
+            ws.send(json.dumps({"type": "discard"}))
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)

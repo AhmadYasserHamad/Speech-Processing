@@ -464,7 +464,7 @@ async function doExport(fmt) {
   $("#export-error").hidden = true;
   try {
     const { waveform, low_confidence, segments, ...meta } = result;
-    const res = await api(`/api/export/${fmt}`, { json: { name: job.name, segments: exportSegments(), result: fmt === "json" ? meta : null } });
+    const res = await api(`/api/export/${fmt}`, { json: { name: job.name, segments: exportSegments(), result: fmt === "json" ? meta : null }, raw: true });
     const stem = job.name.replace(/\.[^.]+$/, "");
     download(await res.blob(), `${stem}.${fmt}`);
   } catch (err) {
@@ -480,7 +480,7 @@ async function burn() {
   $("#burn-label").innerHTML = '<span class="spinner"></span> Rendering the video with subtitles…';
   $("#export-error").hidden = true;
   try {
-    const res = await api(`/api/jobs/${id}/burn`, { json: { segments: exportSegments() } });
+    const res = await api(`/api/jobs/${id}/burn`, { json: { segments: exportSegments() }, raw: true });
     download(await res.blob(), `${job.name.replace(/\.[^.]+$/, "")}_subtitled.mp4`);
   } catch (err) {
     $("#export-error").textContent = `Could not render the video: ${err.message}`;

@@ -16,7 +16,7 @@ numbers can be compared with the paper's and the effect of spelling can be measu
 
 | Brief item | Where | Notes |
 |---|---|---|
-| A. Python 3.9+, PyTorch, transformers [8] | `pyproject.toml`, `requirements.txt` | Package `arabic_asr` under `src/`, 69 unit tests |
+| A. Python 3.9+, PyTorch, transformers [8] | `pyproject.toml`, `requirements.txt` | Package `arabic_asr` under `src/`, 70 unit tests |
 | B. Real dataset, >= 10 h | `configs/data.yaml` | Common Voice 16.1 Arabic (~40 h train + 13 h test) and MASC dialects (~90 h), via the authors' Hugging Face copies [6] |
 | C1. Preprocessing | `src/arabic_asr/data/` | Audio loading and resampling, Whisper log-Mel (own PyTorch implementation, verified against Hugging Face), waveform augmentation plus SpecAugment [9], three-level Arabic text normalisation, training-data filters, leakage removal, speaker-disjoint validation. See [docs/PREPROCESSING.md](docs/PREPROCESSING.md) |
 | C2. Model | `src/arabic_asr/model/whisper_model.py` | Pre-trained `openai/whisper-small` (244M) fine-tuned end to end, as in the paper |
@@ -343,7 +343,7 @@ src/arabic_asr/
   inference/  transcriber, lm (Kneser-Ney), rescoring, timing (word timestamps), segmentation (pauses)
   evaluation/ metrics, error_analysis, statistics, report, runner, paper_reference
   demo/       engine, jobs, live, media (FFmpeg), exports, scoring, server (FastAPI)
-tests/        69 unit tests (synthetic data and a tiny random Whisper; no GPU or dataset download needed)
+tests/        70 unit tests (synthetic data and a tiny random Whisper; no GPU or dataset download needed)
 ```
 
 ## References

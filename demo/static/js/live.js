@@ -160,7 +160,9 @@ async function start() {
 function openSocket() {
   const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/live`);
   st.ws = ws;
+  st.connected = false;
   ws.onopen = () => {
+    st.connected = true;
     const settings = { ...loadSettings(info), model: $("#live-model").value };
     ws.send(JSON.stringify({ type: "start", settings, interval: st.interval }));
   };
@@ -190,7 +192,13 @@ function openSocket() {
       showError(msg.message);
     }
   };
-  ws.onclose = () => { if (st.running && !st.stopping) { showError("The connection to the server closed."); teardown(); } };
+  ws.onclose = () => {
+    if (!st.running || st.stopping) return;
+    showError(st.connected
+      ? "The connection to the server closed."
+      : "The server refused the live connection. If you started it yourself, install the demo extras (pip install -e \".[demo]\") and restart it.");
+    teardown();
+  };
 }
 
 function teardown() {

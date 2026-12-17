@@ -17,8 +17,10 @@ export const ICON = {
 };
 
 // ---------------------------------------------------------------- API
+// JSON replies come back parsed; anything else as the Response. raw: true always returns the
+// Response (for downloads, which may themselves be JSON files).
 export async function api(path, options = {}) {
-  const opts = { ...options };
+  const { raw, ...opts } = options;
   if (opts.json !== undefined) {
     opts.method = opts.method || "POST";
     opts.headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
@@ -31,6 +33,7 @@ export async function api(path, options = {}) {
     try { const body = await res.json(); if (body.detail) msg = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail); } catch (e) { /* not JSON */ }
     throw new Error(msg);
   }
+  if (raw) return res;
   const type = res.headers.get("content-type") || "";
   return type.includes("application/json") ? res.json() : res;
 }
