@@ -60,6 +60,7 @@ class Hypothesis:
     score: Optional[float] = None
     finished: bool = True             # False if generation hit max_new_tokens
     fallback: bool = False            # greedy result used because every beam looped
+    tokens: List[int] = field(default_factory=list, repr=False)  # text token ids (word timing)
 
     @property
     def avg_logprob(self) -> float:
@@ -75,6 +76,7 @@ class Hypothesis:
 
     def to_dict(self) -> dict:
         d = asdict(self)
+        d.pop("tokens")
         d.update(avg_logprob=self.avg_logprob, confidence=self.confidence, compression_ratio=self.compression_ratio)
         return d
 
@@ -159,10 +161,14 @@ class Transcriber:
         word_bonus: float = 0.0,
         base_model: str = "openai/whisper-small",
         compression_ratio_threshold: Optional[float] = COMPRESSION_RATIO_THRESHOLD,
+        attn_implementation: Optional[str] = None,
+        reuse_encoder_states: bool = False,
     ):
         self.device = get_device(device)
         self.precision = resolve_precision(precision, self.device)
-        self.model = WhisperForConditionalGeneration.from_pretrained(model_name_or_path)
+        # "eager" is needed to read cross-attention weights (word timestamps, inference/timing.py).
+        kwargs = {"attn_implementation": attn_implementation} if attn_implementation else {}
+        self.model = WhisperForConditionalGeneration.from_pretrained(model_name_or_path, **kwargs)
         configure_generation(self.model, language, task, base_model)
         self.model.config.use_cache = True
         self.model.to(self.device).eval()
@@ -176,16 +182,25 @@ class Transcriber:
         self.eot_id = ids["eot"]
         self.prompt = [ids["sot"], ids["ar"], ids["transcribe"], ids["notimestamps"]]
         self.language, self.task = language, task
-        self.num_beams = max(1, num_beams)
-        self.n_best = max(1, min(n_best, self.num_beams))
         self.max_new_tokens = max_new_tokens
         self.batch_size = batch_size
+        self.compression_ratio_threshold = compression_ratio_threshold
+        # Pass the encoder states computed for scoring to generate instead of running the
+        # encoder twice (same numbers; off by default so evaluate.py runs exactly as before).
+        self.reuse_encoder_states = reuse_encoder_states
+        self.set_decoding(num_beams, n_best, lm, lm_weight, word_bonus, compute_scores)
+        self.model_name = str(model_name_or_path)
+
+    def set_decoding(self, num_beams: int = 1, n_best: int = 1, lm=None, lm_weight: float = 0.0,
+                     word_bonus: float = 0.0, compute_scores: bool = True) -> None:
+        """Change the decoding settings without reloading the model (used by the demo app)."""
+        self.num_beams = max(1, num_beams)
+        self.n_best = max(1, min(n_best, self.num_beams))
         self.compute_scores = compute_scores or lm is not None
         self.lm, self.lm_weight, self.word_bonus = lm, lm_weight, word_bonus
         # Beam search only; greedy decoding stays exactly as in the paper's evaluation.
-        self.loop_threshold = (compression_ratio_threshold
-                               if self.num_beams > 1 and compression_ratio_threshold else None)
-        self.model_name = str(model_name_or_path)
+        self.loop_threshold = (self.compression_ratio_threshold
+                               if self.num_beams > 1 and self.compression_ratio_threshold else None)
 
     @staticmethod
     def _tokenizer_source(path: str, fallback: str) -> str:
@@ -239,30 +254,39 @@ class Transcriber:
         return results
 
     @torch.inference_mode()
-    def _generate(self, feats: torch.Tensor, num_beams: int, n_best: int) -> torch.Tensor:
-        """Token sequences, ``n_best`` per input (best first, grouped by input)."""
+    def _generate(self, feats: torch.Tensor, num_beams: int, n_best: int,
+                  encoder_states: Optional[torch.Tensor] = None) -> torch.Tensor:
+        """Token sequences, ``n_best`` per input (best first, grouped by input).
+
+        With ``encoder_states`` the encoder is not run again (``reuse_encoder_states``)."""
+        inputs = ({"encoder_outputs": BaseModelOutput(last_hidden_state=encoder_states)}
+                  if encoder_states is not None else {"input_features": feats})
         with autocast_context(self.precision, self.device):
             if num_beams == 1:
                 # Greedy: Whisper's own generate, as in the paper's evaluation.
-                generated = self.model.generate(input_features=feats, language=self.language, task=self.task,
+                generated = self.model.generate(**inputs, language=self.language, task=self.task,
                                                 num_beams=1, max_new_tokens=self.max_new_tokens, use_cache=True)
             else:
                 prompt = torch.tensor([self.prompt] * feats.shape[0], dtype=torch.long, device=feats.device)
                 generated = GenerationMixin.generate(
-                    self.model, input_features=feats, decoder_input_ids=prompt, num_beams=num_beams,
+                    self.model, **inputs, decoder_input_ids=prompt, num_beams=num_beams,
                     num_return_sequences=n_best, max_new_tokens=self.max_new_tokens, use_cache=True)
         return generated.sequences if hasattr(generated, "sequences") else generated
 
     def _hypotheses(self, feats: torch.Tensor, encoder_states: Optional[torch.Tensor], num_beams: int,
                     n_best: int) -> List[List[Hypothesis]]:
         """Decode and score: ``n_best`` hypotheses per input, in the decoder's order."""
-        parsed = [self._content(seq.tolist()) for seq in self._generate(feats, num_beams, n_best).cpu()]
+        if self.reuse_encoder_states and encoder_states is not None:
+            sequences = self._generate(feats, num_beams, n_best, encoder_states=encoder_states)
+        else:
+            sequences = self._generate(feats, num_beams, n_best)
+        parsed = [self._content(seq.tolist()) for seq in sequences.cpu()]
         texts = self.tokenizer.batch_decode([c for c, _ in parsed], skip_special_tokens=True)
         scores = [(0.0, 0)] * len(parsed)
         if encoder_states is not None:
             scores = self._score(encoder_states, [c for c, _ in parsed], n_best)
         return [[Hypothesis(text=texts[i].strip(), am_logprob=scores[i][0], n_tokens=scores[i][1],
-                            finished=parsed[i][1])
+                            finished=parsed[i][1], tokens=parsed[i][0])
                  for i in range(b * n_best, (b + 1) * n_best)]
                 for b in range(feats.shape[0])]
 
@@ -282,10 +306,19 @@ class Transcriber:
     @torch.inference_mode()
     def decode_features(self, features: torch.Tensor) -> List[List[Hypothesis]]:
         """features: (batch, n_mels, 3000) -> n-best hypotheses per input (best first)."""
+        return self.decode_with_states(features)[0]
+
+    @torch.inference_mode()
+    def decode_with_states(self, features: torch.Tensor) -> Tuple[List[List[Hypothesis]], Optional[torch.Tensor]]:
+        """Like :meth:`decode_features`, also returning the encoder states (None when scores
+        are off), so callers such as :meth:`word_timings` need not run the encoder again."""
         step = max(1, MAX_BEAM_SEQUENCES // self.num_beams)
         if self.num_beams > 1 and features.shape[0] > step:
-            return [h for start in range(0, features.shape[0], step)
-                    for h in self.decode_features(features[start : start + step])]
+            parts = [self.decode_with_states(features[start : start + step])
+                     for start in range(0, features.shape[0], step)]
+            states = [s for _, s in parts]
+            return ([h for hyps, _ in parts for h in hyps],
+                    torch.cat(states) if all(s is not None for s in states) else None)
         feats = features.to(self.device)
         encoder_states = None
         if self.compute_scores:
@@ -296,7 +329,17 @@ class Transcriber:
             out = self._drop_loops(feats, encoder_states, out)
         if self.lm is not None:
             out = [rescore(hyps, self.lm, self.lm_weight, self.word_bonus) for hyps in out]
-        return out
+        return out, encoder_states
+
+    def word_timings(self, encoder_state: torch.Tensor, hypothesis: Hypothesis, duration_s: float,
+                     offset_s: float = 0.0):
+        """Word start/end times and confidence for one decoded input (see inference/timing.py);
+        needs ``attn_implementation="eager"``."""
+        from arabic_asr.inference.timing import word_timings
+
+        return word_timings(self.model, self.tokenizer, encoder_state, self.prompt, hypothesis.tokens,
+                            self.eot_id, duration_s, offset_s,
+                            autocast=lambda: autocast_context(self.precision, self.device))
 
     # ------------------------------------------------------------------ public API
     def _waveform(self, audio: AudioInput, sample_rate: Optional[int]) -> np.ndarray:

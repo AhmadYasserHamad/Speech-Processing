@@ -95,6 +95,36 @@ def normalize_strict(text: str) -> str:
     return normalize_light(text).translate(_FOLDING)
 
 
+_ALEF_FOLDING = {k: v for k, v in _FOLDING.items() if v == "ا"}
+
+
+def normalize_custom(text: str, remove_diacritics: bool = True, remove_punctuation: bool = True,
+                     unify_alef: bool = False, taa_marbuta_to_ha: bool = False,
+                     alef_maqsura_to_ya: bool = False) -> str:
+    """Normalisation with each step chosen separately (the demo's Evaluate page).
+
+    All options off gives ``raw``; diacritics and punctuation on gives ``light``; all on
+    gives ``strict``. With any option on, the formatting fixes of ``light`` (NFKC, digits,
+    encoding variants, tatweel, sound-event brackets, lower-case Latin) are applied too."""
+    if not (remove_diacritics or remove_punctuation or unify_alef or taa_marbuta_to_ha or alef_maqsura_to_ya):
+        return collapse_whitespace(text or "")
+    text = unicodedata.normalize("NFKC", text or "")
+    text = _BRACKETED_RE.sub(" ", text)
+    text = text.translate(_TRANSLATION_LIGHT).replace(_TATWEEL, "")
+    if remove_diacritics:
+        text = _DIACRITICS_RE.sub("", text)
+    if remove_punctuation:
+        text = _replace_punctuation_and_symbols(text)
+    text = text.lower()
+    if unify_alef:
+        text = text.translate(_ALEF_FOLDING)
+    if taa_marbuta_to_ha:
+        text = text.replace("ة", "ه")
+    if alef_maqsura_to_ya:
+        text = text.replace("ى", "ي")
+    return collapse_whitespace(text)
+
+
 @lru_cache(maxsize=200_000)
 def normalize_text(text: str, level: str = "light") -> str:
     if text is None:

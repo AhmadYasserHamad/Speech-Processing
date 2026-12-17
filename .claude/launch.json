@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dawwin",
+      "runtimeExecutable": ".venv/bin/python",
+      "runtimeArgs": ["scripts/demo.py", "--port", "8000"],
+      "port": 8000
+    },
+    {
+      "name": "dawwin-zero-shot-test",
+      "runtimeExecutable": ".venv/bin/python",
+      "runtimeArgs": ["scripts/demo.py", "--port", "8001", "--model", "e2=openai/whisper-small=Zero-shot test"],
+      "port": 8001
+    }
+  ]
+}

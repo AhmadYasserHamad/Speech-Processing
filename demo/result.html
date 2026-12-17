@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Result · دَوِّنْ</title>
+<link rel="stylesheet" href="/static/css/app.css">
+<style>
+  .stat { display: flex; flex-direction: column; gap: 6px; padding: 14px; border: 1.5px solid var(--ink); }
+  .stat .k { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .stat .v { font-family: var(--display); font-size: 40px; font-weight: 900; line-height: 1; }
+  .export-tile { display: flex; align-items: center; gap: 16px; min-height: 76px; padding: 12px 16px; border: 1.5px solid var(--ink); color: var(--ink); text-align: left; cursor: pointer; }
+  .export-tile .f { width: 84px; font-family: var(--display); font-weight: 900; font-size: 34px; line-height: 1; }
+  .player-btn { width: 44px; height: 44px; border: 1px solid var(--night-4); background: transparent; color: var(--night-ink); display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 13px; font-weight: 700; min-width: 44px; }
+  .player-btn[aria-pressed="true"] { border-color: var(--green); background: #1C2621; color: var(--green); }
+  .seg-block { display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px; border: 1.5px solid transparent; }
+  .seg-block.current { background: #E2FDE9; border-color: var(--ink); }
+  .seg-block .ts { flex: 0 0 auto; margin-top: 7px; min-height: 30px; padding: 0 8px; border: 1.5px solid var(--ink); background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 700; cursor: pointer; font-family: var(--mono); }
+  .seg-block.current .ts { background: var(--ink); color: var(--green); }
+  .seg-block p { flex: 1; min-width: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; font-family: var(--arabic); font-size: 21px; line-height: 1.85; }
+  .seg-block .word { font: inherit; color: var(--ink); margin: 0; padding: 0 4px; border: 0; background: transparent; }
+  .seg-flags { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .alt-panel { position: relative; margin: 0 0 6px; padding: 18px; background: var(--night); color: var(--night-ink); display: flex; flex-direction: column; gap: 12px; box-shadow: 6px 6px 0 var(--orange); }
+  .alt-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 44px 120px; align-items: center; gap: 12px; padding: 6px 8px; }
+  .alt-row.in { background: #1C2621; }
+  .bar10 { height: 10px; background: var(--night-4); display: block; }
+  .bar10 > span { display: block; height: 100%; }
+  .dkbtn { min-height: 36px; padding: 0 14px; border: 1.5px solid var(--green); background: transparent; color: var(--green); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; justify-self: end; }
+  .reading { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1.5px solid var(--rule); background: var(--paper); }
+  .reading.chosen { border-color: var(--ink); background: #E2FDE9; }
+  .reading p { margin: 0; display: flex; flex-wrap: wrap; gap: 2px 6px; font-family: var(--arabic); font-size: 20px; line-height: 1.75; }
+  .reading .diff { background: var(--orange-soft); font-weight: 700; border-bottom: 2.5px solid var(--orange); padding: 0 3px; }
+  #frame:fullscreen { display: flex; align-items: center; justify-content: center; background: #000; }
+  #frame:fullscreen video { width: 100%; height: 100%; object-fit: contain; }
+  #frame:fullscreen #subtitle { font-size: 34px; }
+</style>
+</head>
+<body>
+<header id="site-header"></header>
+
+<main class="page">
+  <div id="loading" class="panel" style="padding: 40px 32px; display: flex; flex-direction: column; gap: 14px">
+    <span class="eyebrow">Result</span>
+    <span class="display" id="loading-title" style="font-size: 40px">Loading…</span>
+    <div class="progress" style="max-width: 520px"><span id="loading-bar"></span></div>
+    <span id="loading-stage" style="font-size: 13px; color: var(--muted)"></span>
+    <div id="loading-error" class="notice err" hidden></div>
+  </div>
+
+  <div id="content" hidden style="display: flex; flex-direction: column; gap: 1px">
+    <section class="row">
+      <div class="panel" style="flex: 2 1 640px; min-width: 0; padding: 26px 32px 28px; display: flex; flex-direction: column; gap: 14px">
+        <a href="/transcribe" id="back" style="align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; text-decoration: none"></a>
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px">
+          <h1 id="title" style="margin: 0; font-family: var(--display); font-weight: 900; font-size: 50px; line-height: 1; letter-spacing: -0.01em; overflow-wrap: anywhere"></h1>
+          <span class="chip g" style="transform: rotate(-3deg); padding: 5px 12px; letter-spacing: .08em" id="done-chip"></span>
+        </div>
+        <div id="chips" style="display: flex; flex-wrap: wrap; gap: 6px"></div>
+      </div>
+      <div class="panel" style="flex: 1 1 340px; padding: 24px 28px; display: flex; flex-direction: column; justify-content: center; gap: 10px">
+        <a class="sq" id="compare" href="/evaluate" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 0 18px; border: 1.5px solid var(--ink); color: var(--ink); font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; text-decoration: none"></a>
+        <a class="cut" id="to-export" href="#export" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 0 18px; background: var(--orange); color: var(--ink); font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; text-decoration: none"></a>
+      </div>
+    </section>
+
+    <div class="row" style="flex: 1 0 auto; align-items: stretch">
+      <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+        <section aria-label="Player" class="night" style="position: relative; padding: 18px">
+          <div id="frame" style="position: relative; aspect-ratio: 16 / 9; background: #0A0D0C; border: 1px solid var(--night-4); overflow: hidden">
+            <video id="video" playsinline style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #0A0D0C" hidden></video>
+            <audio id="audio" hidden></audio>
+            <div id="audio-art" hidden style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--night-muted); font-size: 13px; letter-spacing: .08em"></div>
+            <span style="position: absolute; top: 14px; left: 14px; padding: 4px 10px; background: var(--green); color: var(--ink); font-size: 11px; font-weight: 700; letter-spacing: 0.08em">ARABIC SUBTITLES · GENERATED</span>
+            <span aria-hidden="true" style="position: absolute; top: 14px; right: 14px; width: 16px; height: 16px; border-top: 2px solid var(--green); border-right: 2px solid var(--green)"></span>
+            <span aria-hidden="true" style="position: absolute; bottom: 14px; left: 14px; width: 16px; height: 16px; border-bottom: 2px solid var(--green); border-left: 2px solid var(--green)"></span>
+            <div style="position: absolute; left: 0; right: 0; bottom: 26px; display: flex; justify-content: center; padding: 0 36px; pointer-events: none">
+              <p id="subtitle" dir="rtl" lang="ar" style="margin: 0; padding: 6px 18px 8px; background: var(--ink); color: #FFFFFF; font-family: var(--arabic); font-size: 23px; line-height: 1.7; text-align: center; white-space: pre-line" hidden></p>
+            </div>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 6px; padding: 14px 0 8px">
+            <button type="button" id="play" aria-label="Play" style="width: 52px; height: 52px; border: 0; background: var(--green); color: var(--ink); display: flex; align-items: center; justify-content: center; cursor: pointer; flex: 0 0 auto"></button>
+            <span style="padding: 0 12px; font-family: var(--display); font-size: 20px; font-weight: 700; color: var(--green)"><span id="t-now">0:00</span> <span style="color: var(--night-muted)">/ <span id="t-dur">0:00</span></span></span>
+            <span style="flex: 1"></span>
+            <button class="dk player-btn" type="button" id="speed" aria-label="Playback speed">1×</button>
+            <button class="dk player-btn" type="button" id="cc" aria-label="Subtitles" aria-pressed="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><rect x="3" y="5" width="18" height="14"/><path d="M10.5 10.2a2.2 2.2 0 1 0 0 3.6M17 10.2a2.2 2.2 0 1 0 0 3.6"/></svg></button>
+            <button class="dk player-btn" type="button" id="mute" aria-label="Mute" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg></button>
+            <button class="dk player-btn" type="button" id="fullscreen" aria-label="Full screen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <div id="timeline" aria-hidden="true" style="display: flex; gap: 3px"></div>
+            <div style="position: relative; height: 76px; padding-top: 12px; cursor: pointer" id="wave-box" role="slider" aria-label="Seek" tabindex="0" aria-valuemin="0">
+              <canvas id="wave" style="width: 100%; height: 64px; display: block"></canvas>
+              <div id="markers"></div>
+              <span id="playhead" style="position: absolute; top: 4px; bottom: -4px; left: 0; width: 2px; background: #FFFFFF; pointer-events: none"></span>
+              <span id="playhead-knob" style="position: absolute; bottom: -10px; left: 0; width: 12px; height: 12px; margin-left: -5px; background: #FFFFFF; pointer-events: none"></span>
+            </div>
+            <div id="axis" style="display: flex; justify-content: space-between; padding-top: 8px; font-size: 11px; color: var(--night-muted)"></div>
+            <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #C9D3CD">
+              <span aria-hidden="true" style="width: 10px; height: 10px; background: var(--orange)"></span><span id="low-note"></span>
+            </div>
+          </div>
+        </section>
+
+        <section aria-labelledby="run-h" class="panel" style="padding: 24px 28px; display: flex; flex-direction: column; gap: 18px">
+          <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 16px">
+            <h2 id="run-h" class="eyebrow k h2">Run details</h2>
+            <span id="run-summary" style="font-size: 12px; color: var(--muted)"></span>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 10px">
+            <div class="stat" style="background: var(--green)"><span class="k">Audio length</span><span class="v" id="s-len"></span></div>
+            <div class="stat" style="background: var(--violet)"><span class="k">Processing time</span><span class="v" id="s-proc"></span></div>
+            <div class="stat" style="background: var(--yellow)"><span class="k">Real-time factor</span><span class="v" id="s-rtf"></span></div>
+            <div class="stat" style="background: var(--orange)"><span class="k">Avg. word confidence</span><span class="v" id="s-conf"></span></div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 10px">
+            <div id="stage-bar" role="img" style="display: flex; height: 16px; border: 1.5px solid var(--ink)"></div>
+            <div id="stage-legend" style="display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 12px"></div>
+          </div>
+        </section>
+
+        <section id="export" aria-labelledby="export-h" class="panel" style="flex: 1 1 auto; padding: 24px 28px 28px; display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 16px">
+            <h2 id="export-h" class="eyebrow h2">Export</h2>
+            <span style="font-size: 12px; color: var(--muted)">Your corrections in the transcript are included.</span>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 10px">
+            <button class="tile export-tile" type="button" data-fmt="txt" style="background: var(--yellow)"><span class="f">TXT</span><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 13px; font-weight: 700">Plain transcript</span><span style="font-size: 12px">For reports and notes</span></span></button>
+            <button class="tile export-tile" type="button" data-fmt="srt" style="background: var(--green)"><span class="f">SRT</span><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 13px; font-weight: 700">Subtitles</span><span style="font-size: 12px">VLC, Premiere, YouTube</span></span></button>
+            <button class="tile export-tile" type="button" data-fmt="vtt" style="background: var(--orange)"><span class="f">VTT</span><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 13px; font-weight: 700">Web subtitles</span><span style="font-size: 12px">HTML5 video players</span></span></button>
+            <button class="tile export-tile" type="button" data-fmt="json" style="background: var(--violet)"><span class="f">JSON</span><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 13px; font-weight: 700">Full detail</span><span style="font-size: 12px">Words, timestamps, confidence, readings</span></span></button>
+          </div>
+          <button class="cut" type="button" id="burn" hidden style="display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; padding: 0 18px; border: 0; background: var(--ink); color: var(--green); font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><rect x="3" y="5" width="18" height="14"/><path d="M10 9.5v5l4.5-2.5z" fill="currentColor"/></svg><span id="burn-label">Download video with burned-in subtitles (MP4)</span></button>
+          <div id="export-error" class="notice err" hidden></div>
+        </section>
+      </div>
+
+      <section aria-labelledby="tr-h" class="panel" style="flex: 1 1 500px; min-width: 0; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+        <h2 id="tr-h" class="eyebrow g h2">Transcript</h2>
+        <div role="tablist" aria-label="Result view" class="seg tabs">
+          <button type="button" role="tab" data-tab="t" aria-selected="true" style="justify-content: center; font-size: 12px; letter-spacing: .08em">Transcript</button>
+          <button type="button" role="tab" data-tab="s" aria-selected="false" style="justify-content: center; font-size: 12px; letter-spacing: .08em">Subtitles</button>
+          <button type="button" role="tab" data-tab="n" aria-selected="false" style="justify-content: center; font-size: 12px; letter-spacing: .08em">Top readings</button>
+        </div>
+
+        <div id="tab-t" style="display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+            <div style="position: relative; flex: 1 1 200px; min-width: 0">
+              <label for="tr-search" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Search transcript</label>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#111111" stroke-width="2" stroke-linecap="square" aria-hidden="true" style="position: absolute; left: 12px; top: 13px"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+              <input id="tr-search" type="search" placeholder="Search words" dir="auto" style="width: 100%; min-height: 44px; padding: 0 12px 0 40px; border: 1.5px solid var(--ink); background: #FFFFFF; font-size: 13px; color: var(--ink)">
+            </div>
+            <button type="button" id="conf-toggle" aria-pressed="true" style="display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 1.5px solid var(--ink); background: var(--orange-soft); color: var(--ink); font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer">
+              <span aria-hidden="true" style="width: 12px; height: 12px; background: var(--orange); border: 1px solid var(--ink)"></span>Confidence</button>
+            <button class="sq sqbtn" type="button" id="copy" aria-label="Copy transcript"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><rect x="9" y="9" width="11" height="11"/><path d="M5 15V4h11"/></svg></button>
+          </div>
+          <div id="segments" style="display: flex; flex-direction: column; gap: 6px"></div>
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-top: 14px; border-top: 1.5px solid var(--ink); font-size: 12px">
+            <span style="font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase">Confidence</span>
+            <span style="display: flex; align-items: center; gap: 6px"><span lang="ar" class="ar" style="font-size: 16px; padding: 0 4px; border-bottom: 2.5px dotted var(--ink)">كلمة</span>70–85%</span>
+            <span style="display: flex; align-items: center; gap: 6px"><span lang="ar" class="ar" style="font-size: 16px; padding: 0 4px; background: var(--orange-soft); border-bottom: 2.5px solid var(--orange)">كلمة</span>below 70%</span>
+            <span style="display: flex; align-items: center; gap: 6px"><span lang="ar" class="ar" style="font-size: 16px; padding: 0 4px; background: var(--green)">كلمة</span>now playing</span>
+            <span style="display: flex; align-items: center; gap: 6px"><span lang="ar" class="ar" style="font-size: 16px; padding: 0 4px; background: var(--ink); color: var(--green)">كلمة</span>corrected</span>
+            <span id="legend-note" style="flex: 1 1 100%; color: var(--muted)">Click any word to hear it, see other readings, or correct it.</span>
+          </div>
+        </div>
+
+        <div id="tab-s" hidden style="display: flex; flex-direction: column; border-top: 1.5px solid var(--ink)"></div>
+        <div id="tab-n" hidden style="display: flex; flex-direction: column; gap: 12px"></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<footer id="site-footer"></footer>
+<script type="module" src="/static/js/result.js"></script>
+</body>
+</html>

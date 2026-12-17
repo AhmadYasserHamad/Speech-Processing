@@ -16,14 +16,14 @@ numbers can be compared with the paper's and the effect of spelling can be measu
 
 | Brief item | Where | Notes |
 |---|---|---|
-| A. Python 3.9+, PyTorch, transformers [8] | `pyproject.toml`, `requirements.txt` | Package `arabic_asr` under `src/`, 50 unit tests |
+| A. Python 3.9+, PyTorch, transformers [8] | `pyproject.toml`, `requirements.txt` | Package `arabic_asr` under `src/`, 69 unit tests |
 | B. Real dataset, >= 10 h | `configs/data.yaml` | Common Voice 16.1 Arabic (~40 h train + 13 h test) and MASC dialects (~90 h), via the authors' Hugging Face copies [6] |
 | C1. Preprocessing | `src/arabic_asr/data/` | Audio loading and resampling, Whisper log-Mel (own PyTorch implementation, verified against Hugging Face), waveform augmentation plus SpecAugment [9], three-level Arabic text normalisation, training-data filters, leakage removal, speaker-disjoint validation. See [docs/PREPROCESSING.md](docs/PREPROCESSING.md) |
 | C2. Model | `src/arabic_asr/model/whisper_model.py` | Pre-trained `openai/whisper-small` (244M) fine-tuned end to end, as in the paper |
 | C3. Training | `src/arabic_asr/training/trainer.py` | Custom loop: cross-entropy with teacher forcing, AdamW [11] (0.9, 0.99), warm-up plus linear decay, fp16/bf16, gradient clipping and checkpointing, validation loss and WER, early stopping, best and resumable checkpoints |
 | C4. Inference | `src/arabic_asr/inference/` | Batch transcription, greedy or beam search (with a guard against repetition loops), n-best alternatives with confidence scores, chunking for audio over 30 s, Kneser-Ney word 3-gram LM rescoring [10] |
 | C5. Evaluation | `src/arabic_asr/evaluation/` | Corpus WER/CER at raw/light/strict levels with bootstrap CIs, per-dialect breakdown, substitution/deletion/insertion analysis, top confusions, hallucination flags, length buckets, gender/age/code-switching slices, calibration, paired significance tests with per-utterance win counts and loop-free WER, speed benchmark |
-| C6. Demo UI | not yet | `Transcriber.transcribe()` already returns text, confidence and alternatives for the UI |
+| C6. Demo UI | `demo/`, `src/arabic_asr/demo/` | Web app (FastAPI + HTML/JS): upload audio or video, record, or live microphone; timestamped transcript with word confidence, alternative readings and corrections; subtitles and TXT/SRT/VTT/JSON exports; WER/CER against a reference. See [Demo](#demo-c6) |
 
 ## How to run
 
@@ -65,7 +65,8 @@ ASR_CACHE=cache ASR_RUNS=runs .venv/bin/python scripts/train.py --config configs
 ## Trained models
 
 E2 and E1 are on the Hugging Face Hub (E3 is not uploaded). Each repository holds the
-weights, tokenizer, feature extractor, `training_info.json` and a model card.
+weights, tokenizer, feature extractor, `training_info.json` and a model card. The E2
+repository also holds the 3-gram LM used for rescoring (`lm/arabic_3gram.pkl.gz`).
 
 | Hub id | Experiment | Fine-tuned from | Training data | Light WER (greedy, full test sets) |
 |---|---|---|---|---|
@@ -74,12 +75,70 @@ weights, tokenizer, feature extractor, `training_info.json` and a model card.
 
 Both models write light-normalised Arabic (no diacritics or punctuation). The repositories
 are private for now, so the links open only for their owner. To load them, log in with a
-token that can read them (`huggingface-cli login`, or set `HF_TOKEN`). `transcribe.py` and
+token that can read them (`hf auth login`, or set `HF_TOKEN`). `transcribe.py` and
 `evaluate.py` take the Hub id in place of a checkpoint directory:
 
 ```bash
 python scripts/transcribe.py --model AhmedYasserHamad/whisper-small-ar-dialects my_recording.wav --num-beams 5 --n-best 3
 ```
+
+## Demo (C6)
+
+**دَوِّنْ** ("write it down") is a web app around E2 (E1 can be picked too). It has four
+screens: Transcribe, Result, Live and Evaluate. The backend is FastAPI
+(`src/arabic_asr/demo/`), and the pages are plain HTML, CSS and JavaScript (`demo/`), built
+from a design made with Claude Design. The brief lists Gradio, Streamlit or Flask as
+examples. We used FastAPI because Gradio and Streamlit could not render the clickable
+right-to-left words and custom player, and Live mode needs WebSockets.
+
+* **Input:** upload audio (WAV, MP3, M4A, FLAC, OGG) or video (MP4, MOV, MKV, WEBM, AVI), or
+  record in the browser. FFmpeg extracts the audio track as 16 kHz mono, and a video is kept
+  for the player.
+* **Transcript:** long recordings are split into sentences at pauses (an adaptive energy
+  threshold, `inference/segmentation.py`), and each sentence is transcribed separately.
+  * **Word times** come from the decoder's cross-attention aligned by dynamic time warping,
+    as in OpenAI's Whisper (`inference/timing.py`). Our checkpoints were trained without
+    timestamp tokens, so these times are approximate.
+  * **Word confidence** is the mean probability of the word's tokens. Words below 70% are
+    highlighted and marked on the waveform.
+* **Alternatives (beam search):** each sentence keeps up to 5 readings with their share of
+  the probability, optionally rescored by the 3-gram LM. Lining them up against the best
+  reading gives per-word alternatives. Click a word to hear it, swap in an alternative or
+  type a correction.
+* **Outputs:**
+  * a video player with generated subtitles;
+  * TXT, SRT, VTT and JSON exports that include corrections;
+  * an MP4 with the subtitles burned in, through FFmpeg's libass, which shapes Arabic
+    correctly.
+* **Live mode:** the browser streams the microphone over a WebSocket. Whisper is not a
+  streaming model, so the open sentence is re-transcribed every 0.5, 1 or 2 s and frozen at
+  a pause. On stop, the whole recording becomes a normal transcription.
+* **Evaluate:** WER, CER and a word-by-word alignment against a reference. The normalisation
+  steps can be switched one by one, and presets reproduce the report's raw, light and strict
+  levels. The page also shows E2's and E1's test-set results.
+* **Samples:** a montage of six Common Voice 16.1 test sentences, and one sentence with a
+  diacritised reference. Both are CC0, built by `scripts/make_demo_samples.py`. The MASC
+  copies we trained on ship only features, so there are no dialect audio samples. Record
+  dialect speech live instead.
+
+Run it on a laptop (CPU) or on Colab's GPU:
+
+```bash
+pip install -e ".[demo]"
+hf auth login                    # the model repos are private: a read token
+python scripts/demo.py           # then open http://localhost:8000
+```
+
+On Colab, open [notebooks/demo_colab.ipynb](notebooks/demo_colab.ipynb) on a T4 runtime with an
+`HF_TOKEN` secret. It prints a public HTTPS link, which the microphone needs outside
+localhost. Speed measured on an Intel Core m3 laptop with whisper-small:
+* greedy decoding processes about 1 s of audio every 2.2 s;
+* 3-beam search processes about 1 s of audio every 4.4 s;
+* the encoder alone takes about 10 s per 30 s window.
+
+That is fine for short clips but too slow for Live mode, so use the GPU for the live demo.
+`--model key=source` loads other checkpoints, and `--lm` (a path or `hf://repo/file`) enables
+LM rescoring.
 
 ## Pipeline
 
@@ -272,16 +331,19 @@ from version 4):
 
 ```
 configs/      data.yaml, e1_msa.yaml, e2_pooled.yaml, e3_egyptian.yaml, smoke_cpu.yaml
+demo/         the demo's pages (HTML/CSS/JS), fonts and sample clips
 docs/         PREPROCESSING.md, EXPERIMENTS.md
-notebooks/    run_on_colab_kaggle.ipynb
-scripts/      prepare_data, train, evaluate, transcribe, train_lm, tune_lm, analyze, benchmark_speed, push_to_hub
+notebooks/    run_on_colab_kaggle.ipynb, demo_colab.ipynb
+scripts/      prepare_data, train, evaluate, transcribe, train_lm, tune_lm, analyze, benchmark_speed, push_to_hub,
+              demo, make_demo_samples
 src/arabic_asr/
   data/       text_normalization, filtering, audio, features, augmentation, cache, prepare, splits, dataset
   model/      whisper_model, hub
   training/   trainer, checkpointing
-  inference/  transcriber, lm (Kneser-Ney), rescoring
+  inference/  transcriber, lm (Kneser-Ney), rescoring, timing (word timestamps), segmentation (pauses)
   evaluation/ metrics, error_analysis, statistics, report, runner, paper_reference
-tests/        50 unit tests (synthetic data and a tiny random Whisper; no GPU or dataset download needed)
+  demo/       engine, jobs, live, media (FFmpeg), exports, scoring, server (FastAPI)
+tests/        69 unit tests (synthetic data and a tiny random Whisper; no GPU or dataset download needed)
 ```
 
 ## References

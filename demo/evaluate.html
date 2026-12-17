@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evaluate · دَوِّنْ</title>
+<link rel="stylesheet" href="/static/css/app.css">
+<style>
+  .box-text { width: 100%; min-height: 110px; padding: 14px 16px; font-family: var(--arabic); font-size: 19px; line-height: 1.8; color: var(--ink); resize: vertical; }
+  .norm { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 8px 14px; border: 1.5px solid var(--ink); background: var(--paper); font-size: 13px; cursor: pointer; }
+  .norm.on { background: var(--mint); }
+  .norm input { width: 18px; height: 18px; accent-color: var(--ink); margin: 0; }
+  .count-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--rule); font-size: 13px; }
+  .count-row .n { margin-left: auto; font-family: var(--display); font-size: 22px; font-weight: 900; }
+  .sq-ico { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; border: 1px solid var(--ink); }
+  .al { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 8px; font-family: var(--arabic); font-size: 24px; line-height: 1.5; }
+  .al.s { background: var(--orange); border: 1.5px solid var(--ink); }
+  .al.d { background: var(--ink); color: var(--paper); }
+  .al.i { background: var(--violet); border: 1.5px solid var(--ink); }
+  .al .top { font-size: 14px; display: flex; gap: 6px; align-items: center; }
+  .al .tag1 { font-family: var(--mono); font-size: 10px; font-weight: 700; padding: 0 4px; background: var(--ink); color: var(--paper); }
+  .al.d .tag1 { background: var(--paper); color: var(--ink); }
+  table.results { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.results th { background: var(--ink); color: var(--paper); text-align: left; padding: 14px 16px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+  table.results td { padding: 14px 16px; border-bottom: 1px solid var(--rule); background: var(--paper); }
+  table.results .num { text-align: right; }
+  table.results th.num { text-align: right; }
+  table.results tfoot td { background: var(--green); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+  table.results th.key { color: var(--green); }
+</style>
+</head>
+<body>
+<header id="site-header"></header>
+
+<main class="page">
+  <section class="row">
+    <div class="panel" style="flex: 2 1 640px; min-width: 0; padding: 36px 32px; display: flex; flex-direction: column; gap: 18px">
+      <span class="eyebrow">03 / Evaluate</span>
+      <h1 class="display xl" style="margin: 0; font-size: 58px; line-height: 0.98">Evaluate accuracy</h1>
+      <p style="margin: 0; max-width: 640px; font-size: 15px; line-height: 1.65; color: var(--body)">Compare the model's output with a human reference. Both are aligned word by word to give WER, CER and every substitution, deletion and insertion. The same scoring as our test-set evaluation.</p>
+    </div>
+    <div class="corners" style="flex: 1 1 400px; padding: 36px 30px; background: var(--ink); color: var(--night-ink); display: flex; flex-direction: column; justify-content: center; gap: 12px">
+      <span class="display" style="font-size: 44px; color: var(--green); line-height: 1">WER = (S + D + I) / N</span>
+      <span style="font-size: 12px; line-height: 1.6">Substituted, deleted and inserted words over the number of words in the reference. CER is the same over characters.</span>
+    </div>
+  </section>
+
+  <div class="row" style="align-items: stretch">
+    <section aria-labelledby="in-h" class="panel" style="flex: 999 1 620px; min-width: 0; padding: 28px; display: flex; flex-direction: column; gap: 18px">
+      <h2 id="in-h" class="eyebrow k h2">Inputs</h2>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <label class="label" for="source">Model output</label>
+        <select id="source" class="sel" style="width: 100%"></select>
+        <textarea id="hyp" class="box-text" dir="rtl" lang="ar" placeholder="Paste or type a transcript to score" style="border: 1.5px dashed var(--ink); background: var(--ground)"></textarea>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">
+          <label class="label" for="ref">Reference transcript</label>
+          <label class="btn outline" style="min-height: 40px; padding: 0 14px; font-size: 12px; cursor: pointer">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg>Upload .txt
+            <input type="file" id="ref-file" accept=".txt,text/plain" style="display: none"></label>
+        </div>
+        <textarea id="ref" class="box-text" dir="rtl" lang="ar" placeholder="The correct transcript, typed or pasted" style="border: 1.5px solid var(--ink); background: #FFFFFF; box-shadow: 6px 6px 0 var(--green)"></textarea>
+        <span id="ref-note" style="font-size: 12px; color: var(--muted)" hidden></span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px">
+          <span class="label">Normalise both texts before scoring</span>
+          <div role="group" aria-label="Report levels" class="seg" id="presets" style="min-width: 300px">
+            <button type="button" data-preset="raw" aria-pressed="false">Raw</button>
+            <button type="button" data-preset="light" aria-pressed="false">Light</button>
+            <button type="button" data-preset="strict" aria-pressed="false">Strict</button>
+          </div>
+        </div>
+        <div id="norms" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px"></div>
+        <span style="font-size: 12px; color: var(--muted)">Raw, light and strict are the three levels of our report: raw is what the paper scored; light removes diacritics and punctuation (our main metric); strict also folds letter variants.</span>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto">
+        <span style="font-size: 12px; color: var(--muted)">Scores refresh as you edit either text.</span>
+        <button class="btn orange cut" type="button" id="compute">Compute scores <span aria-hidden="true"></span></button>
+      </div>
+      <div id="eval-error" class="notice err" hidden></div>
+    </section>
+
+    <aside aria-labelledby="sc-h" class="panel" style="flex: 1 1 360px; min-width: 0; padding: 28px; display: flex; flex-direction: column; gap: 16px">
+      <h2 id="sc-h" class="eyebrow g h2">Scores</h2>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">
+        <div class="stat" style="background: var(--green); border: 1.5px solid var(--ink); padding: 16px; display: flex; flex-direction: column; gap: 8px">
+          <span style="font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase">Word error rate</span>
+          <span id="wer" class="display" style="font-size: 52px; line-height: 1">–</span>
+          <span id="wer-note" style="font-size: 12px"></span>
+        </div>
+        <div class="stat" style="background: var(--violet); border: 1.5px solid var(--ink); padding: 16px; display: flex; flex-direction: column; gap: 8px">
+          <span style="font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase">Character error rate</span>
+          <span id="cer" class="display" style="font-size: 52px; line-height: 1">–</span>
+          <span id="cer-note" style="font-size: 12px"></span>
+        </div>
+      </div>
+      <div id="mix" style="display: flex; height: 16px; border: 1.5px solid var(--ink)"></div>
+      <div>
+        <div class="count-row"><span class="sq-ico" style="background: var(--mint)">✓</span>Correct words<span class="n" id="n-c">–</span></div>
+        <div class="count-row"><span class="sq-ico" style="background: var(--orange)">S</span>Substitutions<span class="n" id="n-s">–</span></div>
+        <div class="count-row"><span class="sq-ico" style="background: var(--ink); color: var(--paper)">D</span>Deletions<span class="n" id="n-d">–</span></div>
+        <div class="count-row"><span class="sq-ico" style="background: var(--violet)">I</span>Insertions<span class="n" id="n-i">–</span></div>
+      </div>
+      <div id="formula" style="padding: 14px 16px; background: var(--ink); color: var(--green); font-size: 13px">= (S + D + I) / N</div>
+    </aside>
+  </div>
+
+  <section aria-labelledby="al-h" class="panel" style="padding: 28px; display: flex; flex-direction: column; gap: 18px">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px">
+      <h2 id="al-h" class="eyebrow h2">Word-by-word alignment</h2>
+      <div style="display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px">
+        <span style="display: flex; align-items: center; gap: 6px"><span class="sq-ico" style="background: var(--orange)">S</span>Substituted</span>
+        <span style="display: flex; align-items: center; gap: 6px"><span class="sq-ico" style="background: var(--ink); color: var(--paper)">D</span>Missing (deleted)</span>
+        <span style="display: flex; align-items: center; gap: 6px"><span class="sq-ico" style="background: var(--violet)">I</span>Extra (inserted)</span>
+      </div>
+    </div>
+    <div id="alignment" dir="rtl" lang="ar" style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; min-height: 60px"></div>
+    <span style="font-size: 12px; color: var(--muted)">Each box shows the reference word on top and what the model wrote below. Unmarked words match. Texts are shown after normalisation.</span>
+  </section>
+
+  <section aria-labelledby="ts-h" class="panel" style="padding: 28px; display: flex; flex-direction: column; gap: 18px">
+    <div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px">
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <h2 id="ts-h" class="eyebrow v h2">Test-set results</h2>
+        <span style="font-size: 13px; color: var(--body); max-width: 760px">How our models scored on the full test sets (light normalisation, greedy decoding, as in the paper). Raw and strict levels, confidence intervals and error analysis are in the reports under <code>results/</code>.</span>
+      </div>
+      <div role="group" aria-label="Model" class="seg" id="model-tabs"></div>
+    </div>
+    <div style="overflow-x: auto; border: 1.5px solid var(--ink)">
+      <table class="results">
+        <thead><tr><th>Test set</th><th>Variety</th><th class="num">Hours</th><th class="num">Utterances</th><th class="num key">WER %</th><th class="num">CER %</th></tr></thead>
+        <tbody id="rt-body"></tbody>
+        <tfoot id="rt-foot"></tfoot>
+      </table>
+    </div>
+  </section>
+</main>
+
+<footer id="site-footer"></footer>
+<script type="module" src="/static/js/evaluate.js"></script>
+</body>
+</html>

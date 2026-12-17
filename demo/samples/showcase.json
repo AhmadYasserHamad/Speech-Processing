@@ -1,0 +1,26 @@
+{
+  "model": "E2",
+  "sample": "Common Voice montage",
+  "sentence": "كان موتها صدمة كبيرة بالنسبة لي",
+  "word_index": 5,
+  "word": {
+    "text": "لي",
+    "start": 10.86,
+    "end": 11.06,
+    "confidence": 0.5115,
+    "alternatives": [
+      {
+        "text": "لي",
+        "share": 0.5241
+      },
+      {
+        "text": "له",
+        "share": 0.1622
+      },
+      {
+        "text": "لديه",
+        "share": 0.1502
+      }
+    ]
+  }
+}

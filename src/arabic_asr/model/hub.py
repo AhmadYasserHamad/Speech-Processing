@@ -21,6 +21,7 @@ Levantine and Maghrebi dialects). Reimplementation of Ozyilmaz, Coler and Valden
 "Overcoming Data Scarcity in Multi-Dialectal Arabic ASR via Whisper Fine-Tuning",
 Interspeech 2025, with Arabic text normalisation adapted from Grigoryan et al., ICASSP 2025.
 
+* Started from: {started}
 * Training data: {data}
 * Targets: light-normalised Arabic (no diacritics or punctuation)
 * Best checkpoint: step {step}, {metric} = {value}
@@ -45,15 +46,29 @@ def load_feature_extractor(name_or_path: str, fallback: str = "openai/whisper-sm
         return WhisperFeatureExtractor.from_pretrained(fallback)
 
 
-def write_model_card(model_dir: Path, repo_id: str) -> None:
+def _is_hub_id(name: str) -> bool:
+    """True for "owner/name" model ids; False for local paths such as /kaggle/working/runs/e1_msa/best."""
+    return bool(name) and name.count("/") == 1 and not name.startswith((".", "~")) and not Path(name).exists()
+
+
+def write_model_card(model_dir: Path, repo_id: str, base_model: Optional[str] = None) -> None:
+    """README.md with Hub metadata. The Hub accepts only a model id as ``base_model``; a model
+    fine-tuned from one of our local checkpoints (E2 starts from E1's folder) gets the original
+    pre-trained model there, unless ``base_model`` names the parent's Hub repository."""
     info: Dict = {}
     info_path = Path(model_dir) / "training_info.json"
     if info_path.exists():
         info = read_json(info_path)
     cfg = info.get("config", {})
     metric = info.get("early_stopping_metric", "val_loss")
+    origin = cfg.get("model", {}).get("name_or_path", "openai/whisper-small")
+    pretrained = cfg.get("tokenizer_name") or cfg.get("model", {}).get("tokenizer_name") or "openai/whisper-small"
+    if base_model is None:
+        base_model = origin if _is_hub_id(origin) else pretrained
+    started = origin if _is_hub_id(origin) else f"our `{Path(origin).parent.name}` checkpoint (fine-tuned from {pretrained})"
     card = MODEL_CARD.format(
-        base_model=cfg.get("model", {}).get("name_or_path", "openai/whisper-small"),
+        base_model=base_model,
+        started=started,
         name=repo_id.split("/")[-1],
         data=", ".join(cfg.get("data", {}).get("train_sources", [])) or "see training_info.json",
         step=info.get("step", "?"),
@@ -64,11 +79,12 @@ def write_model_card(model_dir: Path, repo_id: str) -> None:
     (Path(model_dir) / "README.md").write_text(card, encoding="utf-8")
 
 
-def push_to_hub(model_dir: Path, repo_id: str, private: bool = True, message: Optional[str] = None) -> str:
-    """Upload a checkpoint directory. Needs a token (``huggingface-cli login`` or HF_TOKEN)."""
+def push_to_hub(model_dir: Path, repo_id: str, private: bool = True, message: Optional[str] = None,
+                base_model: Optional[str] = None) -> str:
+    """Upload a checkpoint directory. Needs a write token (``hf auth login`` or HF_TOKEN)."""
     from huggingface_hub import HfApi
 
-    write_model_card(model_dir, repo_id)
+    write_model_card(model_dir, repo_id, base_model)
     api = HfApi()
     api.create_repo(repo_id, private=private, exist_ok=True)
     api.upload_folder(folder_path=str(model_dir), repo_id=repo_id,
